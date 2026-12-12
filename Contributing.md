@@ -42,7 +42,7 @@ Do not include confidential sample data or credentials in issues or commits.
    git switch -c feature/describe-your-change
    ```
 
-3. Install R 4.6.1, restore the locked dependencies, and start the app from the repository root:
+3. Install R 4.6.2, restore the locked dependencies, and start the app from the repository root:
 
    ```sh
    Rscript -e 'renv::restore()'
