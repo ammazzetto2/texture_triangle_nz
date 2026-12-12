@@ -164,6 +164,17 @@ file includes all samples (including duplicates), the selected classification
 system, both label options, and the highlighted sample. Save again after making
 changes you want to keep.
 
+The workspace controls show **Unsaved changes** when samples or saved chart
+settings differ from the last workspace save or restore. Undoing changes back
+to that state clears the indicator. Results filters and unfinished entry forms
+are outside the saved workspace. CSV and PNG exports leave this indicator active
+because a workspace save includes the chart settings as well as the samples.
+
+While changes are unsaved, the app requests the browser's confirmation before
+refreshing or leaving. The browser controls this prompt's wording and availability.
+Saving successfully generates a JSON download and clears the indicator. Check
+that the download completed and keep the file before closing the session.
+
 To resume, open **Workspace**, select the saved JSON file, check its sample count
 and classification system, then choose **Restore workspace**. Restoration replaces
 the current samples, selects the saved system and chart settings, clears Results

@@ -156,6 +156,8 @@ test("corner markers render at full size on desktop and mobile", async ({ page }
   }
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640 }]) {
     await page.setViewportSize(viewport);
+    // Discard the first viewport's fixture when starting the mobile session.
+    if (viewport.width === 320) page.once("dialog", dialog => dialog.accept());
     await openWorkspace(page);
     await addSample(page, "Interior");
     await expect(chart).toHaveAttribute("alt", /with 1 sample points/);
@@ -230,4 +232,56 @@ test("saved workspace restores a fresh session and supports full undo", async ({
   await restored.getByRole("button", { name: "Close", exact: true }).click();
   await expect(restored.locator(".sample-results")).toContainText("Previous sample");
   await restored.close();
+});
+
+test("unsaved workspace warns before leaving and saving clears the warning", async ({ page }) => {
+  await openWorkspace(page);
+  const status = page.locator("#workspaceSaveStatus");
+  await expect(status).toHaveText("No unsaved changes");
+  await addSample(page, "Keep this sample");
+  await expect(status).toContainText("Unsaved changes");
+  await page.screenshot({ path: "/tmp/soil-unsaved-desktop.png" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: "/tmp/soil-unsaved-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  const prompted = page.waitForEvent("dialog");
+  await page.evaluate(() => { setTimeout(() => window.location.reload(), 0); });
+  const dialog = await prompted;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await expect(page.locator("#sampleFeedback")).toHaveText("Added Keep this sample");
+  await expect(status).toContainText("Unsaved changes");
+
+  const csvDownload = page.waitForEvent("download");
+  await page.locator("#downloadDataBtn").click();
+  expect(await (await csvDownload).failure()).toBeNull();
+  await expect(status).toContainText("Unsaved changes");
+
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  const workspaceDownload = page.waitForEvent("download");
+  await page.locator("#downloadWorkspace").click();
+  expect(await (await workspaceDownload).failure()).toBeNull();
+  await expect(status).toHaveText("No unsaved changes");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator("#showSampleLabels").uncheck();
+  await expect(status).toContainText("Unsaved changes");
+  await page.locator("#showSampleLabels").check();
+  await expect(status).toHaveText("No unsaved changes");
+
+  await addSample(page, "Undo this sample");
+  await expect(status).toContainText("Unsaved changes");
+  await page.locator("#undoDataBtn").click();
+  await expect(status).toHaveText("No unsaved changes");
+  const unexpectedDialogs = [];
+  const acceptUnexpected = async dialog => {
+    unexpectedDialogs.push(dialog.type());
+    await dialog.accept();
+  };
+  page.on("dialog", acceptUnexpected);
+  await page.reload();
+  await expect(status).toHaveText("No unsaved changes");
+  page.off("dialog", acceptUnexpected);
+  expect(unexpectedDialogs).toEqual([]);
 });

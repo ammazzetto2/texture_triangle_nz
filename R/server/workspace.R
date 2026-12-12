@@ -1,11 +1,31 @@
 # Workspace downloads and staged restoration within the current session.
 pending_workspace <- reactiveVal(NULL)
 workspace_error <- reactiveVal("")
+saved_workspace <- reactiveVal(list(samples = isolate(soil_data()),
+  settings = workspace_settings("New Zealand", TRUE, TRUE)))
 
 current_workspace_settings <- function() {
   workspace_settings(input$dataset, !identical(input$showSampleLabels, FALSE),
     !identical(input$avoidLabelOverlap, FALSE), selected_sample())
 }
+
+current_workspace <- reactive({
+  req(input$dataset)
+  samples <- soil_data()
+  rownames(samples) <- NULL
+  list(samples = samples, settings = current_workspace_settings())
+})
+workspace_dirty <- reactive({
+  !isTRUE(all.equal(current_workspace(), saved_workspace(), tolerance = 0))
+})
+output$workspaceSaveStatus <- renderUI({
+  dirty <- workspace_dirty()
+  tags$span(class = if (dirty) "workspace-unsaved" else NULL,
+    if (dirty) "Unsaved changes — save workspace before leaving." else "No unsaved changes")
+})
+observe({
+  session$sendCustomMessage("workspace-dirty", workspace_dirty())
+})
 
 apply_workspace_settings <- function(settings) {
   freezeReactiveValue(input, "dataset")
@@ -30,7 +50,12 @@ output$workspaceError <- renderText(workspace_error())
 output$downloadWorkspace <- downloadHandler(
   filename = function() "soil_texture_workspace.json",
   contentType = "application/json",
-  content = function(file) write_workspace(file, soil_data(), current_workspace_settings())
+  content = function(file) {
+    snapshot <- current_workspace()
+    write_workspace(file, snapshot$samples, snapshot$settings)
+    # Update the baseline only after the requested JSON file is written.
+    saved_workspace(snapshot)
+  }
 )
 observeEvent(input$workspaceUpload, {
   req(input$workspaceUpload)
@@ -57,8 +82,10 @@ observeEvent(input$restoreWorkspace, {
   change_samples(saved$samples, "Restored workspace")
   previous <- undo_state()
   previous$workspace <- previous_settings
+  previous$saved_workspace <- saved_workspace()
   undo_state(previous)
   apply_workspace_settings(saved$settings)
+  saved_workspace(saved)
   pending_upload(NULL)
   upload_error("")
   manual_error("")

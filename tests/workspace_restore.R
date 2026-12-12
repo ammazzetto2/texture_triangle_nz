@@ -47,10 +47,12 @@ stopifnot(nrow(app_env$read_workspace(path)$samples) == 0L)
 # Download through the server, then restore into another session.
 shiny::testServer(app_env$server, {
   session$setInputs(dataset = "USDA", showSampleLabels = FALSE, avoidLabelOverlap = FALSE)
+  stopifnot(workspace_dirty())
   change_samples(samples, "Loaded")
   selected_sample(3L)
   session$flushReact()
   file.copy(output$downloadWorkspace, path, overwrite = TRUE)
+  stopifnot(!workspace_dirty())
 })
 shiny::testServer(app_env$server, {
   session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
@@ -72,6 +74,7 @@ shiny::testServer(app_env$server, {
     identical(messages$avoidLabelOverlap$value, FALSE), is.null(pending_workspace()))
   # Mock sessions do not apply the browser's input updates automatically.
   session$setInputs(dataset = "USDA", showSampleLabels = FALSE, avoidLabelOverlap = FALSE)
+  stopifnot(!workspace_dirty())
   before <- undo_state()
   writeLines("{broken", path)
   session$setInputs(workspaceUpload = list(datapath = path))
@@ -82,6 +85,59 @@ shiny::testServer(app_env$server, {
   stopifnot(identical(soil_data(), original), selected_sample() == 1L,
     messages$dataset$value == "New Zealand", identical(messages$showSampleLabels$value, TRUE),
     identical(messages$avoidLabelOverlap$value, TRUE))
+  session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
+  stopifnot(workspace_dirty())
+})
+
+# Dirty tracking compares the full saved state, so reversing changes and Undo
+# restore cleanliness. Filters and failed saves must not replace the baseline.
+shiny::testServer(app_env$server, {
+  session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
+    undoDataBtn = 0, restoreWorkspace = 0)
+  stopifnot(!workspace_dirty())
+  change_samples(samples, "Loaded")
+  stopifnot(workspace_dirty())
+  csv <- output$downloadDataBtn
+  stopifnot(workspace_dirty(), file.exists(csv))
+  file.copy(output$downloadWorkspace, path, overwrite = TRUE)
+  stopifnot(!workspace_dirty())
+  session$setInputs(sampleSearch = "001", resultsSort = "soil", reviewOnly = TRUE)
+  stopifnot(!workspace_dirty())
+  session$setInputs(dataset = "USDA", showSampleLabels = FALSE, avoidLabelOverlap = FALSE)
+  stopifnot(workspace_dirty())
+  session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
+  stopifnot(!workspace_dirty())
+  selected_sample(1L)
+  stopifnot(workspace_dirty())
+  selected_sample(NULL)
+  stopifnot(!workspace_dirty())
+  change_samples(samples[-1, ], "Deleted first sample")
+  stopifnot(workspace_dirty())
+  session$setInputs(undoDataBtn = 1)
+  stopifnot(!workspace_dirty())
+  change_samples(samples[-1, ], "Deleted first sample again")
+  baseline <- saved_workspace()
+  # Simulate a file-write failure through the actual download handler.
+  writer <- app_env$write_workspace
+  app_env$write_workspace <- function(...) stop("Simulated save failure")
+  error <- tryCatch({ output$downloadWorkspace; NULL }, error = conditionMessage)
+  app_env$write_workspace <- writer
+  stopifnot(is.character(error), length(error) == 1L, grepl("Simulated save failure", error, fixed = TRUE),
+    workspace_dirty(), identical(saved_workspace(), baseline))
+  session$setInputs(undoDataBtn = 2)
+  stopifnot(!workspace_dirty())
+  # Restoring and undoing from a clean workspace returns to a clean baseline.
+  app_env$write_workspace(path, samples[1, ], app_env$workspace_settings("New Zealand", TRUE, TRUE))
+  session$setInputs(workspaceUpload = list(datapath = path), restoreWorkspace = 1)
+  session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
+  stopifnot(!workspace_dirty())
+  session$setInputs(undoDataBtn = 3)
+  session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
+  stopifnot(!workspace_dirty(), isTRUE(all.equal(soil_data(), samples)))
+  session$setInputs(clearDataBtn = 1)
+  stopifnot(workspace_dirty())
+  session$setInputs(undoDataBtn = 4)
+  stopifnot(!workspace_dirty())
 })
 unlink(path)
-cat("Workspace files: typed validation, empty data, duplicates, text names, fresh-session restore and full undo PASS\n")
+cat("Workspace files: validation, restore, undo, unsaved changes and failed-save handling PASS\n")

@@ -23,6 +23,7 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; font-weight: 650; }
 .classification-control .form-select { width: 100%; min-width: 0; }
 .workspace-download { max-width: 34ch; }
 .workspace-download p { margin: 4px 0 0; line-height: 1.35; }
+.workspace-unsaved { color: var(--soil-rust); font-weight: 600; }
 .system-context { grid-column: 1 / -1; border-top: 1px solid #d3dccf; padding-top: 8px; min-width: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .system-context p { display: inline; margin: 0 8px 0 0; }
 .system-context .system-selected { display: block; margin-bottom: 3px; font-weight: 650; }
