@@ -118,6 +118,12 @@ shiny::testServer(app_env$server, {
     session$setInputs(dataset = system)
     plot_output <- output$ternaryPlot
     stopifnot(!is.null(plot_output))
+    map <- jsonlite::fromJSON(plot_output$`data-sample-points`)
+    stopifnot(map$system == system, map$revision == data_revision(), nrow(map$points) == nrow(samples),
+      identical(map$points$row, seq_len(nrow(samples))),
+      all(is.finite(map$points$x)), all(is.finite(map$points$y)),
+      all(map$points$x >= 0 & map$points$x <= 1),
+      all(map$points$y >= 0 & map$points$y <= 1))
   }
 })
 cat("Shiny plot integration checks: PASS\n")

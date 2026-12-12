@@ -11,7 +11,8 @@ build_app_ui <- function() {
     ),
     tags$head(tags$link(rel = "stylesheet", href = "app.css"),
               tags$script(src = "edit-focus.js", defer = NA),
-              tags$script(src = "workspace-state.js", defer = NA)),
+              tags$script(src = "workspace-state.js", defer = NA),
+              tags$script(src = "plot-selection.js", defer = NA)),
     tags$a(class = "skip-link", href = "#classification-workspace", "Skip to texture workspace"),
     tags$div(class = "app-shell",
       tags$header(class = "app-header",
@@ -125,7 +126,7 @@ build_app_ui <- function() {
                 actionButton("classKeyBtn", "Class key", class = "btn-outline-primary"),
                 downloadButton("downloadPlotBtn", "PNG", class = "btn-outline-primary")),
               tags$div(class = "plot-selection", uiOutput("plotSelection")),
-              tags$div(class = "plot-frame", plotOutput("ternaryPlot", height = "100%", width = "100%")),
+              tags$div(class = "plot-frame sample-click-plot", imageOutput("ternaryPlot", height = "100%", width = "100%")),
               tags$p(class = "plot-caption", "Sand, silt, and clay as a percentage of the sample. Region colours distinguish texture classes. Label lines lead to sample points; Results shows full names.")
             ),
             tabPanel("Results", value = "results",

@@ -12,6 +12,40 @@ async function addSample(page, name) {
   await expect(page.locator("#sampleFeedback")).toHaveText(`Added ${name}`);
 }
 
+async function clickSamplePoint(page, view, row, touch = false) {
+  const image = page.locator(`#${view} img`);
+  await expect.poll(() => image.evaluate((image, row) => {
+    const map = JSON.parse(image.getAttribute("data-sample-points") || "{}");
+    return map.points?.some(point => point.row === row) ?? false;
+  }, row)).toBe(true);
+  await image.scrollIntoViewIfNeeded();
+  await image.evaluate(image => image.decode());
+  const point = await image.evaluate((image, row) => {
+    const map = JSON.parse(image.getAttribute("data-sample-points"));
+    const point = map.points.find(point => point.row === row);
+    const bounds = image.getBoundingClientRect();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(Math.round(point.x * image.naturalWidth) - 2,
+      Math.round(point.y * image.naturalHeight) - 2, 5, 5).data;
+    let visible = false;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > 120 && pixels[i] < 210 &&
+          pixels[i] > 1.6 * pixels[i + 1] && pixels[i] > 1.8 * pixels[i + 2]) visible = true;
+    }
+    return { x: point.x * bounds.width, y: point.y * bounds.height,
+      left: bounds.left, top: bounds.top, visible };
+  }, row);
+  // Verify the hit target sits on the rendered marker, independently of the
+  // server's coordinate calculations, before exercising the actual UI event.
+  expect(point.visible).toBe(true);
+  if (touch) await page.touchscreen.tap(point.left + point.x, point.top + point.y);
+  else await image.click({ position: { x: point.x, y: point.y } });
+}
+
 test("fresh sessions open on Triangle and keyboard entry reaches Results", async ({ page }) => {
   await openWorkspace(page);
   await page.keyboard.press("Tab");
@@ -284,4 +318,59 @@ test("unsaved workspace warns before leaving and saving clears the warning", asy
   await expect(status).toHaveText("No unsaved changes");
   page.off("dialog", acceptUnexpected);
   expect(unexpectedDialogs).toEqual([]);
+});
+
+test("chart clicks select isolated, nearby and coincident samples in both views", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
+  await page.locator("#fileUpload").setInputFiles({
+    name: "clicks.csv", mimeType: "text/csv",
+    buffer: Buffer.from("soil,sand,silt,clay\nSame,50,25,25\nSame,50,25,25\n<Nearby>,51,24,25\nCorner,100,0,0\n"),
+  });
+  await expect(page.locator("#uploadStatus")).toHaveText("4 rows are ready to import.");
+  await page.getByLabel("Keep duplicates", { exact: true }).check();
+  await page.locator("#confirmImportBtn").click();
+  await expect(page.locator("#sampleFeedback")).toContainText("Imported 4 sample(s)");
+  await page.locator("#showSampleLabels").uncheck();
+  await clickSamplePoint(page, "ternaryPlot", 4);
+  await expect(page.locator("#plotSelection")).toContainText("Corner");
+  await expect(page.locator("#plotSelection")).toContainText("sand 100%");
+  await page.locator("#ternaryPlot img").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("#plotSelection")).toContainText("Corner");
+  await clickSamplePoint(page, "ternaryPlot", 1);
+  await expect(page.locator("#clickedSampleRow option")).toHaveCount(3);
+  await expect(page.locator("#clickedSampleRow")).toContainText("1. Same");
+  await expect(page.locator("#clickedSampleRow")).toContainText("2. Same");
+  await expect(page.locator("#clickedSampleRow")).toContainText("3. <Nearby>");
+  await page.locator("#clickedSampleRow").selectOption("2");
+  await page.getByRole("button", { name: "Highlight sample", exact: true }).click();
+  await expect(page.locator("#clickedSampleRow")).toBeHidden();
+  await expect(page.locator("#plotSelection")).toContainText("Same");
+  await page.getByRole("button", { name: "Enlarge", exact: true }).click();
+  await clickSamplePoint(page, "enlargedPlot", 1);
+  await page.locator("#clickedSampleRow").selectOption("3");
+  await page.getByRole("button", { name: "Highlight sample", exact: true }).click();
+  await expect(page.locator("#enlargedSelection")).toContainText("<Nearby>");
+  await clickSamplePoint(page, "enlargedPlot", 4);
+  await expect(page.locator("#enlargedSelection")).toContainText("Corner");
+  await expect(page.locator("#enlargedSelection p")).toBeInViewport();
+  await page.screenshot({ path: "/tmp/soil-click-enlarged.png" });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator("#plotSelection")).toContainText("Corner");
+});
+
+test("sample hit targets follow resizing and high-DPI touch input", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 2, hasTouch: true });
+  const page = await context.newPage();
+  await openWorkspace(page);
+  await addSample(page, "Touch sample");
+  await clickSamplePoint(page, "ternaryPlot", 1, true);
+  await expect(page.locator("#plotSelection")).toContainText("Touch sample");
+  await page.getByRole("button", { name: "Clear highlight", exact: true }).click();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.locator("#dataset").selectOption("USDA");
+  await expect(page.locator("#ternaryPlot img")).toHaveAttribute("alt", /USDA/);
+  await clickSamplePoint(page, "ternaryPlot", 1, true);
+  await expect(page.locator("#plotSelection")).toContainText("Touch sample");
+  await context.close();
 });

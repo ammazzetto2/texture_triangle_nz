@@ -91,6 +91,7 @@ details p { margin-top: 12px; }
 .sample-key { font-size: 12px; color: var(--soil-muted); white-space: nowrap; }
 .sample-dot { width: 8px; height: 8px; display: inline-block; border-radius: 50%; background: var(--soil-rust); margin-right: 6px; }
 .plot-frame { width: 100%; height: clamp(480px, 53vw, 760px); }
+.sample-click-plot img { cursor: crosshair; }
 .plot-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 20px 4px; color: var(--soil-muted); flex-shrink: 0; }
 .plot-options .btn { padding: 6px 10px; min-height: 36px; }
 .plot-selection { padding: 0 20px 8px; font-size: 12px; flex-shrink: 0; }
@@ -99,7 +100,8 @@ details p { margin-top: 12px; }
 .modal-dialog:has(.enlarged-plot) { width: 96vw; max-width: 1600px; margin: 12px auto; }
 .modal-dialog:has(.enlarged-plot) .modal-content { max-height: calc(100dvh - 24px); }
 .modal-dialog:has(.enlarged-plot) .modal-body { overflow: auto; }
-.enlarged-plot { height: calc(100dvh - 200px); min-height: 320px; }
+.enlarged-plot { height: calc(100dvh - 260px); min-height: 320px; }
+.enlarged-selection { position: sticky; top: 0; z-index: 1; padding: 0 0 8px; background: var(--soil-bg); }
 .plot-options .shiny-input-container { width: auto; margin: 0; font-size: 12px; }
 .plot-caption { padding: 0 24px 20px; margin: 0; color: var(--soil-muted); font-size: 11px; text-align: center; }
 .results-content { padding: 24px; min-height: 480px; }
