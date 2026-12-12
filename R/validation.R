@@ -37,7 +37,13 @@ read_soil_table <- function(path, format = c("samples", "results")) {
     read.csv(path, check.names = FALSE, colClasses = "character", na.strings = character(),
              row.names = NULL, fill = FALSE)
     },
-    warning = function(w) stop(conditionMessage(w), call. = FALSE)),
+    warning = function(w) {
+      # A final record may end at EOF without a trailing line break.
+      incomplete_line <- gettextf("incomplete final line found by readTableHeader on '%s'",
+                                  path, domain = "utils")
+      if (identical(conditionMessage(w), incomplete_line)) invokeRestart("muffleWarning")
+      stop(conditionMessage(w), call. = FALSE)
+    }),
     error = function(e) stop("Could not read the CSV. Check comma separators, quotes, and the number of columns in each row.", call. = FALSE))
   if (anyDuplicated(names(data)) || any(!nzchar(trimws(names(data)))))
     stop("Column names must be nonblank and unique.", call. = FALSE)

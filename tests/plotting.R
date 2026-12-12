@@ -37,8 +37,8 @@ for (system in names(classification_systems)) {
       stopifnot(all(clean(expected_classes) %in% clean(rendered_labels)),
                 all(points$soil %in% rendered_labels),
                 all(c("Sand (%)", "Silt (%)", "Clay (%)") %in% rendered_labels),
-                nrow(built$data[[3]]) == nrow(points),
-                nrow(built$data[[6]]) == nrow(points))
+                nrow(built$data[[5]]) == nrow(points),
+                nrow(built$data[[7]]) == nrow(points))
       # Complete drawing catches graphics-device errors beyond plot building.
       file <- tempfile(fileext = ".pdf")
       grDevices::pdf(file, width = 9, height = 8)
@@ -58,19 +58,26 @@ for (system in names(classification_systems)) {
 
 # Hiding sample labels leaves sample points and class labels intact.
 hidden <- ggtern::ggplot_build(build_soil_plot(samples, "New Zealand", show_labels = FALSE))
-stopifnot(nrow(hidden$data[[3]]) == nrow(samples), nrow(hidden$data[[6]]) == 0L)
+stopifnot(nrow(hidden$data[[5]]) == nrow(samples), nrow(hidden$data[[7]]) == 0L)
 
 # Exercise the device-sized label layout at desktop and mobile sizes. Include
 # nearby samples, every vertex, and an unbroken name that cannot wrap naturally.
-crowded <- data.frame(soil = c("Field A", "Field B", "Field C", strrep("LongName", 20), "Silt", "Clay"),
-  sand = c(50, 51, 49, 100, 0, 0), silt = c(25, 24, 26, 0, 100, 0), clay = c(25, 25, 25, 0, 0, 100))
+crowded <- data.frame(soil = c("Field A", "Field B", "Field C", strrep("LongName", 20), "Silt", "Clay",
+  "Sand-silt edge", "Sand-clay edge", "Silt-clay edge"),
+  sand = c(50, 51, 49, 100, 0, 0, 50, 50, 0), silt = c(25, 24, 26, 0, 100, 0, 50, 0, 50),
+  clay = c(25, 25, 25, 0, 0, 100, 0, 50, 50))
 for (system in names(classification_systems)) {
   plot <- build_soil_plot(crowded, system, avoid_overlap = TRUE, selected_row = 4)
   built <- ggtern::ggplot_build(plot)
-  stopifnot(identical(built$data[[3]]$x, crowded$sand / 100),
-    identical(built$data[[3]]$y, crowded$clay / 100),
-    identical(built$data[[3]]$z, crowded$silt / 100))
-  recording <- plot$layers[[6]]$geom$draw_panel(built$data[[6]],
+  # One mask clips the class geometry before ordinary and highlighted markers.
+  # A trailing mask would cut off markers centred on any edge or vertex.
+  masks <- which(vapply(built$plot$layers, function(layer) inherits(layer$geom, "GeomMask"), logical(1)))
+  markers <- which(vapply(built$plot$layers, function(layer) inherits(layer$geom, "GeomPoint"), logical(1)))
+  stopifnot(length(masks) == 1L, length(markers) == 2L, all(markers > masks))
+  stopifnot(identical(built$data[[5]]$x, crowded$sand / 100),
+    identical(built$data[[5]]$y, crowded$clay / 100),
+    identical(built$data[[5]]$z, crowded$silt / 100))
+  recording <- plot$layers[[7]]$geom$draw_panel(built$data[[7]],
     built$layout$panel_params[[1]], built$layout$coord, avoid_overlap = TRUE)
   for (width in c(70, 210)) {
     grid::pushViewport(grid::viewport(width = grid::unit(width, "mm"), height = grid::unit(width, "mm")))

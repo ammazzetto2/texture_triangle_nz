@@ -173,9 +173,12 @@ build_soil_plot <- function(samples, system, text_scale = 1, show_labels = TRUE,
     ggplot2::geom_text(data = labels, ggtern::aes(label = display_label, angle = angle, size = font_size),
                       position = "identity",
                       colour = "#25392f") +
+    ggplot2::geom_path(data = outline, linewidth = 0.7, colour = "#4a554c") +
+    # Mask the class geometry before drawing samples, so complete markers can
+    # straddle the triangle boundary at their exact composition coordinates.
+    ggtern::geom_mask() +
     ggplot2::geom_point(data = points, size = 3.5, shape = 21, stroke = 0.7,
                        fill = "#a3452c", colour = "white") +
-    ggplot2::geom_path(data = outline, linewidth = 0.7, colour = "#4a554c") +
     ggplot2::geom_point(data = selected, size = 6, shape = 21, stroke = 1.4,
                        fill = NA, colour = "#173f70") +
     soil_label_layer(chart_labels, labels, points, avoid_overlap) +

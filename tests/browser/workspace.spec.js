@@ -42,7 +42,8 @@ test("CSV mapping blocks invalid data and imports reviewed rows", async ({ page 
   await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
   await page.locator("#fileUpload").setInputFiles({
     name: "mapped.csv", mimeType: "text/csv",
-    buffer: Buffer.from("Name,Sand,Silt,Wrong,Clay\n001,50,25,20,25\nField B,90,5,10,5\n"),
+    // The final record deliberately has no trailing newline.
+    buffer: Buffer.from("Name,Sand,Silt,Wrong,Clay\n001,50,25,20,25\nField B,90,5,10,5"),
   });
   await page.locator("#map_soil").selectOption("Name");
   await page.locator("#map_clay").selectOption("Wrong");
@@ -131,6 +132,54 @@ test("nearby samples and long names render with arranged labels", async ({ page 
   await expect(page.locator(".shiny-output-error")).toHaveCount(0);
   await expect(page.locator("#plotSelection")).toContainText(longName);
   await page.locator("#ternaryPlot").screenshot({ path: "/tmp/soil-arranged-mobile.png" });
+});
+
+test("corner markers render at full size on desktop and mobile", async ({ page }) => {
+  const chart = page.locator("#ternaryPlot img");
+  async function samplePixels() {
+    await expect.poll(() => chart.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+    return chart.evaluate(image => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        // Isolate the rust-coloured sample fill, allowing for PNG colour profiles.
+        if (pixels[i] > 120 && pixels[i] < 210 &&
+            pixels[i] > 1.6 * pixels[i + 1] && pixels[i] > 1.8 * pixels[i + 2]) count++;
+      }
+      return count;
+    });
+  }
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await openWorkspace(page);
+    await addSample(page, "Interior");
+    await expect(chart).toHaveAttribute("alt", /with 1 sample points/);
+    const labelledSource = await chart.getAttribute("src");
+    await page.locator("#showSampleLabels").uncheck();
+    await expect(chart).not.toHaveAttribute("src", labelledSource);
+    const interiorPixels = await samplePixels();
+    expect(interiorPixels).toBeGreaterThan(10);
+    const interiorSource = await chart.getAttribute("src");
+    await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
+    await page.locator("#fileUpload").setInputFiles({
+      name: "corners.csv", mimeType: "text/csv",
+      buffer: Buffer.from("soil,sand,silt,clay\nSand,100,0,0\nSilt,0,100,0\nClay,0,0,100\n"),
+    });
+    await expect(page.locator("#uploadStatus")).toHaveText("3 rows are ready to import.");
+    await page.locator("#confirmImportBtn").click();
+    await expect(chart).toHaveAttribute("alt", /with 4 sample points/);
+    await expect(chart).not.toHaveAttribute("src", interiorSource);
+    const ratio = await samplePixels() / interiorPixels;
+    // Three complete corner markers plus the original interior marker should
+    // have about four times the fill area, allowing for pixel alignment.
+    expect(ratio).toBeGreaterThan(3.4);
+    expect(ratio).toBeLessThan(4.6);
+  }
 });
 
 test("saved workspace restores a fresh session and supports full undo", async ({ page, context }, testInfo) => {

@@ -52,7 +52,29 @@ for (system in systems) {
   unlink(saved)
 }
 
-# Both entry points reject the same malformed records and headers.
+# Final line breaks are optional for samples and downloaded results. Keep text
+# identifiers, quoted commas, quotes and embedded newlines intact in both paths.
+for (format in c("samples", "results")) {
+  for (rows in c(1L, nrow(samples))) {
+    expected <- samples[seq_len(rows), ]
+    data <- if (format == "results") app_env$classify_soil_data(expected, "New Zealand") else expected
+    lines <- capture.output(write.csv(data, row.names = FALSE))
+    for (ending in c("\n", "\r\n")) {
+      for (final_newline in c(FALSE, TRUE)) {
+        contents <- paste(lines, collapse = ending)
+        if (final_newline) contents <- paste0(contents, ending)
+        writeBin(charToRaw(contents), csv)
+        stopifnot(isTRUE(all.equal(app_env$read_soil_csv(csv, format), expected)))
+        raw <- app_env$read_upload_table(csv, format)
+        inspected <- app_env$inspect_upload(raw, app_env$default_upload_mapping(raw))
+        stopifnot(nrow(inspected$issues) == 0L, isTRUE(all.equal(inspected$samples, expected)))
+      }
+    }
+  }
+}
+
+# Both entry points reject malformed records and headers with or without a
+# final newline, including unterminated quotes that produce parser warnings.
 malformed <- list(
   c("soil,sand,silt,clay", "Short,50,25"),
   c("soil,sand,silt,clay", "Long,50,25,25,extra"),
@@ -61,10 +83,14 @@ malformed <- list(
   c("soil,sand,,clay", "Blank,50,25,25")
 )
 for (i in seq_along(malformed)) {
-  writeLines(malformed[[i]], csv)
   expected <- if (i <= 3L) "Could not read the CSV" else "Column names must be nonblank and unique"
-  expect_error(app_env$read_soil_csv(csv), expected)
-  expect_error(app_env$read_upload_table(csv), expected)
+  for (final_newline in c(FALSE, TRUE)) {
+    contents <- paste(malformed[[i]], collapse = "\n")
+    if (final_newline) contents <- paste0(contents, "\n")
+    writeBin(charToRaw(contents), csv)
+    expect_error(app_env$read_soil_csv(csv), expected)
+    expect_error(app_env$read_upload_table(csv), expected)
+  }
 }
 # Invalid numeric fields are rejected consistently after parsing.
 for (value in c("", "NA", "NaN", "Inf", "TRUE", "50%", "-1", "101")) {
