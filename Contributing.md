@@ -66,6 +66,11 @@ geometry and metadata in `R/classifications/`, rather than adding special cases
 to the shared classifier or renderer. Preserve stable export IDs unless a
 migration is explicitly justified and documented.
 
+Update `Version` in `DESCRIPTION` when releasing application changes. Workspace
+files record this application version and the running R version. The JSON
+file-format version is maintained in `R/workspace.R`, with readers for supported
+older formats.
+
 The server entry point in `soil_triangle.R` owns shared session data, Undo state,
 classification results, and row-revision checks. Feature handlers live in
 `R/server/samples.R`, `imports.R`, `results.R`, `charts.R`, and `workspace.R`. These files are

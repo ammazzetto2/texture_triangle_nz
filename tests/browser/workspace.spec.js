@@ -1,4 +1,5 @@
 import { test, expect } from "playwright/test";
+import { readFile } from "node:fs/promises";
 
 async function openWorkspace(page) {
   await page.goto("/");
@@ -232,6 +233,10 @@ test("saved workspace restores a fresh session and supports full undo", async ({
   await page.locator("#downloadWorkspace").click();
   const saved = testInfo.outputPath("workspace.json");
   await (await downloadReady).saveAs(saved);
+  const workspace = JSON.parse(await readFile(saved, "utf8"));
+  expect(workspace.version).toBe(2);
+  expect(workspace.application.version).toMatch(/^\d+\.\d+/);
+  expect(workspace.application.r_version).toMatch(/^\d+\.\d+/);
 
   const restored = await context.newPage();
   await openWorkspace(restored);
@@ -239,6 +244,8 @@ test("saved workspace restores a fresh session and supports full undo", async ({
   await restored.getByRole("button", { name: "Workspace", exact: true }).click();
   await restored.locator("#workspaceUpload").setInputFiles(saved);
   await expect(restored.locator("#workspacePreview")).toContainText("1 sample(s)");
+  await expect(restored.locator("#workspacePreview")).toContainText(
+    `Saved with Soil Texture Triangle ${workspace.application.version} using R ${workspace.application.r_version}`);
   await restored.getByRole("button", { name: "Restore workspace", exact: true }).click();
   await expect(restored.locator("#workspaceUpload")).toBeHidden();
   await expect(restored.locator("#dataset")).toHaveValue("USDA");
@@ -257,6 +264,20 @@ test("saved workspace restores a fresh session and supports full undo", async ({
   await restored.setViewportSize({ width: 320, height: 640 });
   await restored.getByRole("button", { name: "Workspace", exact: true }).click();
   await expect(restored.locator("#workspaceUpload")).toBeAttached();
+  const earlier = { ...workspace, application: { ...workspace.application, version: "0.0.0" } };
+  await restored.locator("#workspaceUpload").setInputFiles({
+    name: "earlier.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(earlier)),
+  });
+  await expect(restored.locator("#workspacePreview")).toContainText("different app version");
+  await expect(restored.locator("#workspacePreview")).toContainText(
+    `recalculated using Soil Texture Triangle ${workspace.application.version}`);
+  const legacy = { ...workspace, version: 1 };
+  delete legacy.application;
+  await restored.locator("#workspaceUpload").setInputFiles({
+    name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy)),
+  });
+  await expect(restored.locator("#workspacePreview")).toContainText("no application version information");
+  await expect(restored.locator("#restoreWorkspace")).toBeEnabled();
   await expect.poll(() => restored.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await restored.locator("#workspaceUpload").setInputFiles({
     name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{broken"),

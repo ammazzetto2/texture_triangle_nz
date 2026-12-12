@@ -11,13 +11,40 @@ app_env$write_workspace(path, samples, settings)
 saved <- app_env$read_workspace(path)
 stopifnot(isTRUE(all.equal(saved$samples, samples)), identical(saved$settings, settings))
 valid <- jsonlite::fromJSON(path, simplifyVector = FALSE)
+stopifnot(valid$version == 2L,
+  identical(valid$application$version, unname(read.dcf("DESCRIPTION", fields = "Version")[1, 1])),
+  identical(valid$application$r_version, as.character(getRversion())),
+  identical(saved$application, valid$application))
+legacy <- valid
+legacy$version <- 1L
+legacy$application <- NULL
+jsonlite::write_json(legacy, path, auto_unbox = TRUE, null = "null", digits = NA)
+old <- app_env$read_workspace(path)
+stopifnot(isTRUE(all.equal(old$samples, samples)), identical(old$settings, settings),
+  is.null(old$application))
 expect_bad <- function(data) {
   jsonlite::write_json(data, path, auto_unbox = TRUE, null = "null", digits = NA)
   error <- tryCatch({ app_env$read_workspace(path); NULL }, error = conditionMessage)
   stopifnot(is.character(error), nzchar(error))
 }
 bad <- valid
-bad$version <- 2
+bad$version <- 3
+expect_bad(bad)
+bad <- valid
+bad$application <- NULL
+expect_bad(bad)
+bad <- valid
+bad["application"] <- list(NULL)
+expect_bad(bad)
+for (field in c("version", "r_version")) {
+  for (value in list(1, "", "unknown", "<script>", c("1.0", "2.0"), list(version = "1.0"))) {
+    bad <- valid
+    bad$application[[field]] <- value
+    expect_bad(bad)
+  }
+}
+bad <- valid
+names(bad$application) <- c("version", "version")
 expect_bad(bad)
 bad <- valid
 bad$classification_system <- "Unknown system"
@@ -139,5 +166,38 @@ shiny::testServer(app_env$server, {
   session$setInputs(undoDataBtn = 4)
   stopifnot(!workspace_dirty())
 })
+
+# Application versions describe the file's origin. Older formats and files
+# from different app releases still restore, and new saves record this runtime.
+for (version in c(NA_character_, "0.0.0", "99.0.0")) {
+  document <- valid
+  if (is.na(version)) {
+    document <- legacy
+  } else {
+    document$application <- list(version = version, r_version = "3.6.0")
+  }
+  jsonlite::write_json(document, path, auto_unbox = TRUE, null = "null", digits = NA)
+  shiny::testServer(app_env$server, {
+    session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
+      restoreWorkspace = 0, undoDataBtn = 0)
+    session$setInputs(workspaceUpload = list(datapath = path))
+    preview <- output$workspacePreview$html
+    if (is.na(version)) {
+      stopifnot(grepl("no application version information", preview, fixed = TRUE))
+    } else {
+      stopifnot(grepl(paste("Soil Texture Triangle", version), preview, fixed = TRUE),
+        grepl("different app version", preview, fixed = TRUE),
+        grepl(paste("Soil Texture Triangle", app_env$application_version), preview, fixed = TRUE))
+    }
+    session$setInputs(restoreWorkspace = 1)
+    session$setInputs(dataset = "USDA", showSampleLabels = FALSE, avoidLabelOverlap = FALSE)
+    stopifnot(!workspace_dirty(), isTRUE(all.equal(soil_data(), samples)), selected_sample() == 3L)
+    resaved <- jsonlite::fromJSON(output$downloadWorkspace, simplifyVector = FALSE)
+    stopifnot(resaved$version == 2L, identical(resaved$application, valid$application), !workspace_dirty())
+    session$setInputs(undoDataBtn = 1)
+    session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
+    stopifnot(!workspace_dirty(), nrow(soil_data()) == 0L, is.null(selected_sample()))
+  })
+}
 unlink(path)
-cat("Workspace files: validation, restore, undo, unsaved changes and failed-save handling PASS\n")
+cat("Workspace files: version metadata, legacy restore, validation, undo, unsaved changes and failed-save handling PASS\n")

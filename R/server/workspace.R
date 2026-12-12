@@ -72,6 +72,17 @@ output$workspacePreview <- renderUI({
   tagList(
     tags$p(paste(nrow(saved$samples), "sample(s) using",
       classification_definition(saved$settings$classification_system)$display)),
+    if (is.null(saved$application)) {
+      tags$p("This older workspace has no application version information.")
+    } else {
+      tagList(
+        tags$p(paste("Saved with Soil Texture Triangle", saved$application$version,
+          "using R", saved$application$r_version)),
+        if (!identical(saved$application$version, application_version)) {
+          tags$p(class = "system-warning", paste("This file was saved with a different app version.",
+            "Results will be recalculated using Soil Texture Triangle", application_version))
+        })
+    },
     tags$p("Restore replaces the current samples and chart settings. Undo restores the previous samples, system and chart settings."),
     actionButton("restoreWorkspace", "Restore workspace", class = "btn-primary"))
 })
@@ -85,7 +96,7 @@ observeEvent(input$restoreWorkspace, {
   previous$saved_workspace <- saved_workspace()
   undo_state(previous)
   apply_workspace_settings(saved$settings)
-  saved_workspace(saved)
+  saved_workspace(saved[c("samples", "settings")])
   pending_upload(NULL)
   upload_error("")
   manual_error("")

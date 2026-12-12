@@ -165,8 +165,9 @@ still displays its name. Nearby compositions remain separate.
 
 Open **Workspace** beside Download CSV and choose **Save workspace**. The JSON
 file includes all samples (including duplicates), the selected classification
-system, both label options, and the highlighted sample. Save again after making
-changes you want to keep.
+system, both label options, and the highlighted sample. It also records the
+application and R versions used to save it. Save again after making changes
+you want to keep.
 
 The workspace controls show **Unsaved changes** when samples or saved chart
 settings differ from the last workspace save or restore. Undoing changes back
@@ -185,7 +186,11 @@ the current samples, selects the saved system and chart settings, clears Results
 filters, and opens Triangle. Classifications are recalculated from the current
 definitions. Empty workspaces can also be saved and restored.
 
-The app validates the file before changing session data. An unsupported version,
+The preview shows the saved application and R versions and flags a different
+application version. Earlier workspace files also load, with a message that
+version information is unavailable. Each new save records the current versions.
+
+The app validates the file before changing session data. An unsupported file-format version,
 unknown classification system, or invalid sample leaves the current workspace
 intact. Immediately after restoration, **Undo** restores the previous samples,
 classification system, label settings, and highlighted sample. A subsequent
