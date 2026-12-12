@@ -2,6 +2,7 @@ source("R/dependencies.R")
 ensure_project_dependencies()
 app_env <- new.env()
 source("soil_triangle.R", local = app_env)
+source("tests/helpers/uploads.R")
 expect_error <- function(expr) stopifnot(inherits(tryCatch({force(expr); NULL}, error = identity), "error"))
 raw <- data.frame(ID = c("001", "NA", "", "Bad", "Rounded"), SAND = c("50", "90", "abc", "110", "33.3"),
                   Silt = c("25", "5", "20", "-5", "33.3"), Clay = c("25", "5", "80", "-5", "33.3"),
@@ -22,12 +23,12 @@ write.csv(data.frame(soil = "Two\nlines", sand = 50, silt = 25, clay = 25), csv,
 stopifnot(nrow(app_env$read_upload_table(csv)) == 1L)
 write.csv(raw, csv, row.names = FALSE)
 
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", csvFormat = "samples", confirmImportBtn = 0, undoDataBtn = 0)
   original <- data.frame(soil = "Existing", sand = 50, silt = 25, clay = 25)
   change_samples(original, "Initial")
   previous <- undo_state()
-  session$setInputs(fileUpload = list(datapath = csv))
+  upload_fixture(session, "fileUpload", csv)
   stopifnot(identical(soil_data(), original))
   session$setInputs(map_soil = "ID", map_sand = "SAND", map_silt = "Silt", map_clay = "Clay")
   stopifnot(nrow(upload_inspection()$issues) == 6L, grepl("3 of 5", output$uploadStatus))
@@ -40,7 +41,7 @@ shiny::testServer(app_env$server, {
   stopifnot(identical(soil_data(), original), identical(undo_state(), previous))
   good <- tempfile(fileext = ".csv")
   write.csv(raw[1:2, ], good, row.names = FALSE)
-  session$setInputs(fileUpload = list(datapath = good))
+  upload_fixture(session, "fileUpload", good)
   stopifnot(output$uploadStatus == "2 rows are ready to import.", nrow(upload_inspection()$issues) == 0L, identical(soil_data(), original))
   session$setInputs(importAction = "replace", confirmImportBtn = 2)
   stopifnot(identical(soil_data()$soil, c("001", "NA")), is.null(pending_upload()), output$uploadStatus == "")
@@ -48,10 +49,10 @@ shiny::testServer(app_env$server, {
   stopifnot(nrow(soil_data()) == 2L)
   session$setInputs(undoDataBtn = 1)
   stopifnot(identical(soil_data(), original))
-  session$setInputs(fileUpload = list(datapath = good, name = "again.csv"))
+  upload_fixture(session, "fileUpload", good, name = "again.csv")
   session$setInputs(importAction = "append", confirmImportBtn = 4)
   stopifnot(identical(soil_data()$soil, c("Existing", "001", "NA")))
-  session$setInputs(fileUpload = list(datapath = good, name = "preview.csv"))
+  upload_fixture(session, "fileUpload", good, name = "preview.csv")
   session$setInputs(csvFormat = "results")
   stopifnot(is.null(pending_upload()), output$uploadStatus == "")
   session$setInputs(confirmImportBtn = 5)
@@ -67,7 +68,7 @@ shiny::testServer(app_env$server, {
 unlink(csv)
 cat("Upload preview: mapping, row errors, strict parsing, staged append/replace, undo, and inline feedback PASS\n")
 
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", csvFormat = "samples", confirmImportBtn = 0,
                     undoDataBtn = 0, importAction = "append", duplicateAction = "skip")
   original <- data.frame(soil = "Existing", sand = 50, silt = 25, clay = 25)
@@ -76,30 +77,33 @@ shiny::testServer(app_env$server, {
   incoming <- data.frame(soil = c(" Existing ", "New", "New", "Existing"),
                          sand = c(50, 90, 90, 40), silt = c(25, 5, 5, 30), clay = c(25, 5, 5, 30))
   write.csv(incoming, csv_duplicates, row.names = FALSE)
-  session$setInputs(fileUpload = list(datapath = csv_duplicates))
+  upload_fixture(session, "fileUpload", csv_duplicates)
   stopifnot(identical(upload_duplicates(), c(TRUE, FALSE, TRUE, FALSE)),
             grepl("2 duplicate row(s). 2 row(s)", output$uploadDuplicateSummary, fixed = TRUE))
   session$setInputs(confirmImportBtn = 1)
   stopifnot(nrow(soil_data()) == 3L, identical(soil_data()$sand, c(50, 90, 40)))
   session$setInputs(undoDataBtn = 1)
   stopifnot(identical(soil_data(), original))
-  session$setInputs(fileUpload = list(datapath = csv_duplicates), importAction = "replace")
+  session$setInputs(importAction = "replace")
+  upload_fixture(session, "fileUpload", csv_duplicates)
   stopifnot(identical(upload_duplicates(), c(FALSE, FALSE, TRUE, FALSE)))
   session$setInputs(confirmImportBtn = 2)
   stopifnot(nrow(soil_data()) == 3L)
   session$setInputs(undoDataBtn = 2)
-  session$setInputs(fileUpload = list(datapath = csv_duplicates), importAction = "append", duplicateAction = "keep")
+  session$setInputs(importAction = "append", duplicateAction = "keep")
+  upload_fixture(session, "fileUpload", csv_duplicates)
   session$setInputs(confirmImportBtn = 3)
   stopifnot(nrow(soil_data()) == 5L)
   session$setInputs(undoDataBtn = 3)
   write.csv(original, csv_duplicates, row.names = FALSE)
   previous <- undo_state()
-  session$setInputs(fileUpload = list(datapath = csv_duplicates), duplicateAction = "skip")
+  session$setInputs(duplicateAction = "skip")
+  upload_fixture(session, "fileUpload", csv_duplicates)
   session$setInputs(confirmImportBtn = 4)
   stopifnot(identical(soil_data(), original), identical(undo_state(), previous),
             grepl("No samples added", sample_feedback(), fixed = TRUE))
   # A workspace change during preview must be included in duplicate detection.
-  session$setInputs(fileUpload = list(datapath = csv_duplicates))
+  upload_fixture(session, "fileUpload", csv_duplicates)
   change_samples(original[FALSE, ], "Cleared")
   stopifnot(!any(upload_duplicates()))
   session$setInputs(confirmImportBtn = 5)

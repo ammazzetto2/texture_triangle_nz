@@ -43,7 +43,8 @@ cat("Validation checks: PASS\n")
 
 app_env <- new.env()
 app <- source("soil_triangle.R", local = app_env)$value
-shiny::testServer(app_env$server, {
+source("tests/helpers/uploads.R")
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand")
   session$setInputs(sampleName = "Valid", sandValue = 50, siltValue = 25,
                     clayValue = 25, addManualDataBtn = 1)
@@ -54,14 +55,14 @@ shiny::testServer(app_env$server, {
   stopifnot(identical(soil_data(), original))
   session$setInputs(sandValue = NA_real_, addManualDataBtn = 3)
   stopifnot(identical(soil_data(), original))
-  session$setInputs(fileUpload = list(datapath = normalizePath("examples/soil_samples.csv")))
+  upload_fixture(session, "fileUpload", "examples/soil_samples.csv")
   stopifnot(identical(soil_data(), original))
   session$setInputs(confirmImportBtn = 1)
   stopifnot(nrow(soil_data()) == 4)
   original <- soil_data()
   invalid_csv <- tempfile(fileext = ".csv")
   writeLines(c("soil,sand,silt,clay", "Invalid,50,text,25"), invalid_csv)
-  session$setInputs(fileUpload = list(datapath = invalid_csv))
+  upload_fixture(session, "fileUpload", invalid_csv)
   stopifnot(identical(soil_data(), original))
   unlink(invalid_csv)
   session$setInputs(clearDataBtn = 1)

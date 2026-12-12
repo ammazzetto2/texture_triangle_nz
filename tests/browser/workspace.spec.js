@@ -1,5 +1,5 @@
 import { test, expect } from "playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 async function openWorkspace(page) {
   await page.goto("/");
@@ -288,6 +288,68 @@ test("saved workspace restores a fresh session and supports full undo", async ({
   await expect(restored.locator(".sample-results")).toContainText("Previous sample");
   await restored.close();
 });
+
+for (const format of ["csv", "json"]) {
+  test(`${format} imports reject forged server paths and recover with a genuine upload`, async ({ page }, testInfo) => {
+    const csv = format === "csv";
+    const inputId = csv ? "fileUpload" : "workspaceUpload";
+    const error = page.locator(csv ? "#uploadError" : "#workspaceError");
+    const preview = page.locator(csv ? "#uploadPreview" : "#workspacePreview");
+    const confirm = page.locator(csv ? "#confirmImportBtn" : "#restoreWorkspace");
+    const contents = csv ? "soil,sand,silt,clay\nServer-only sample,50,25,25\n" : JSON.stringify({
+      format: "soil-texture-workspace", version: 1,
+      samples: [{ soil: "Server-only sample", sand: 50, silt: 25, clay: 25 }],
+      classification_system: "New Zealand",
+      chart: { show_labels: true, avoid_overlap: true, selected_row: null },
+    });
+    const path = testInfo.outputPath(`server-only.${format}`);
+    await writeFile(path, contents);
+    const forged = {
+      name: `server-only.${format}`, size: Buffer.byteLength(contents),
+      type: csv ? "text/csv" : "application/json", datapath: path,
+    };
+    await openWorkspace(page);
+    await addSample(page, "Existing sample");
+    if (csv) {
+      await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Workspace", exact: true }).click();
+    }
+    // The fixture exists on the server but has never passed through an upload.
+    await page.evaluate(({ inputId, forged }) => {
+      Shiny.setInputValue(inputId, forged, { priority: "event" });
+    }, { inputId, forged });
+    await expect(error).toHaveText("Choose a file uploaded in this session using Browse.");
+    await expect(preview).toBeEmpty();
+    await expect(confirm).toHaveCount(0);
+
+    // A later forged message must also invalidate an existing valid preview.
+    await page.locator(`#${inputId}`).setInputFiles(path);
+    await expect(confirm).toBeEnabled();
+    await expect(error).toBeEmpty();
+    await page.evaluate(({ inputId, forged }) => {
+      Shiny.setInputValue(inputId, forged, { priority: "event" });
+    }, { inputId, forged });
+    await expect(error).toHaveText("Choose a file uploaded in this session using Browse.");
+    await expect(preview).toBeEmpty();
+    await expect(confirm).toHaveCount(0);
+    await page.evaluate(csv => {
+      Shiny.setInputValue(csv ? "confirmImportBtn" : "restoreWorkspace", 1, { priority: "event" });
+    }, csv);
+    await expect(page.locator("#sampleFeedback")).toHaveText("Added Existing sample");
+
+    await page.locator(`#${inputId}`).setInputFiles(path);
+    await expect(confirm).toBeEnabled();
+    await expect(error).toBeEmpty();
+    await confirm.click();
+    await expect(page.locator("#sampleFeedback")).toContainText(csv ? "Imported 1 sample(s)" : "Restored workspace");
+    await page.getByRole("tab", { name: "Results", exact: true }).click();
+    await expect(page.locator(".sample-results")).toContainText("Server-only sample");
+    await page.locator("#undoDataBtn").click();
+    await expect(page.locator(".sample-results")).toContainText("Existing sample");
+    await expect(page.locator(".sample-results")).not.toContainText("Server-only sample");
+  });
+}
 
 test("unsaved workspace warns before leaving and saving clears the warning", async ({ page }) => {
   await openWorkspace(page);

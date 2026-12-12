@@ -2,6 +2,7 @@ source("R/dependencies.R")
 ensure_project_dependencies()
 app_env <- new.env()
 source("soil_triangle.R", local = app_env)
+source("tests/helpers/uploads.R")
 
 samples <- data.frame(soil = c("001", "NA", "Łąka\nnorth", "001"),
   sand = c(50, 90, 33.3, 50), silt = c(25, 5, 33.3, 25), clay = c(25, 5, 33.4, 25))
@@ -72,7 +73,7 @@ app_env$write_workspace(path, samples[FALSE, ], app_env$workspace_settings("New 
 stopifnot(nrow(app_env$read_workspace(path)$samples) == 0L)
 
 # Download through the server, then restore into another session.
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "USDA", showSampleLabels = FALSE, avoidLabelOverlap = FALSE)
   stopifnot(workspace_dirty())
   change_samples(samples, "Loaded")
@@ -81,7 +82,7 @@ shiny::testServer(app_env$server, {
   file.copy(output$downloadWorkspace, path, overwrite = TRUE)
   stopifnot(!workspace_dirty())
 })
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
     restoreWorkspace = 0, undoDataBtn = 0)
   original <- samples[1, ]
@@ -92,7 +93,7 @@ shiny::testServer(app_env$server, {
   session$sendInputMessage <- function(inputId, message) {
     messages[[inputId]] <<- message
   }
-  session$setInputs(workspaceUpload = list(datapath = path))
+  upload_fixture(session, "workspaceUpload", path)
   stopifnot(identical(soil_data(), original), grepl("4 sample(s)", output$workspacePreview$html, fixed = TRUE))
   session$setInputs(restoreWorkspace = 1)
   stopifnot(isTRUE(all.equal(soil_data(), samples)), selected_sample() == 3L,
@@ -104,7 +105,7 @@ shiny::testServer(app_env$server, {
   stopifnot(!workspace_dirty())
   before <- undo_state()
   writeLines("{broken", path)
-  session$setInputs(workspaceUpload = list(datapath = path))
+  upload_fixture(session, "workspaceUpload", path)
   session$setInputs(restoreWorkspace = 2)
   stopifnot(isTRUE(all.equal(soil_data(), samples)), identical(undo_state(), before),
     nzchar(workspace_error()))
@@ -118,7 +119,7 @@ shiny::testServer(app_env$server, {
 
 # Dirty tracking compares the full saved state, so reversing changes and Undo
 # restore cleanliness. Filters and failed saves must not replace the baseline.
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
     undoDataBtn = 0, restoreWorkspace = 0)
   stopifnot(!workspace_dirty())
@@ -155,7 +156,8 @@ shiny::testServer(app_env$server, {
   stopifnot(!workspace_dirty())
   # Restoring and undoing from a clean workspace returns to a clean baseline.
   app_env$write_workspace(path, samples[1, ], app_env$workspace_settings("New Zealand", TRUE, TRUE))
-  session$setInputs(workspaceUpload = list(datapath = path), restoreWorkspace = 1)
+  upload_fixture(session, "workspaceUpload", path)
+  session$setInputs(restoreWorkspace = 1)
   session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE)
   stopifnot(!workspace_dirty())
   session$setInputs(undoDataBtn = 3)
@@ -177,10 +179,10 @@ for (version in c(NA_character_, "0.0.0", "99.0.0")) {
     document$application <- list(version = version, r_version = "3.6.0")
   }
   jsonlite::write_json(document, path, auto_unbox = TRUE, null = "null", digits = NA)
-  shiny::testServer(app_env$server, {
+  shiny::testServer(app_env$server, session = upload_test_session(), {
     session$setInputs(dataset = "New Zealand", showSampleLabels = TRUE, avoidLabelOverlap = TRUE,
       restoreWorkspace = 0, undoDataBtn = 0)
-    session$setInputs(workspaceUpload = list(datapath = path))
+    upload_fixture(session, "workspaceUpload", path)
     preview <- output$workspacePreview$html
     if (is.na(version)) {
       stopifnot(grepl("no application version information", preview, fixed = TRUE))

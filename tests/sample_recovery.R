@@ -3,8 +3,9 @@ source("R/dependencies.R")
 ensure_project_dependencies()
 app_env <- new.env()
 source("soil_triangle.R", local = app_env)
+source("tests/helpers/uploads.R")
 
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", undoDataBtn = 0)
   session$setInputs(sampleName = "Sample A", sandValue = 50, siltValue = 25,
                     clayValue = 25, addManualDataBtn = 1)
@@ -18,7 +19,7 @@ shiny::testServer(app_env$server, {
   session$setInputs(addManualDataBtn = 3)
   stopifnot(identical(first, soil_data()))
 
-  session$setInputs(fileUpload = list(datapath = normalizePath("examples/soil_samples.csv")))
+  upload_fixture(session, "fileUpload", "examples/soil_samples.csv")
   session$setInputs(confirmImportBtn = 1)
   # The existing Sample A is skipped by default.
   stopifnot(nrow(soil_data()) == 3L)

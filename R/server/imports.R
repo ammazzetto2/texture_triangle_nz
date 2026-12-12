@@ -15,7 +15,8 @@ observeEvent(input$fileUpload, {
   upload_error("")
   format <- if (is.null(input$csvFormat)) "samples" else input$csvFormat
   tryCatch({
-    raw <- read_upload_table(input$fileUpload$datapath, format)
+    path <- uploaded_file_path(input$fileUpload, "fileUpload")
+    raw <- read_upload_table(path, format)
     pending_upload(list(data = raw, format = format))
   }, error = function(e) upload_error(conditionMessage(e)))
 })

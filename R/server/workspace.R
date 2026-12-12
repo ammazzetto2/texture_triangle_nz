@@ -61,10 +61,10 @@ observeEvent(input$workspaceUpload, {
   req(input$workspaceUpload)
   pending_workspace(NULL)
   workspace_error("")
-  tryCatch(
-    pending_workspace(read_workspace(input$workspaceUpload$datapath)),
-    error = function(e) workspace_error(conditionMessage(e))
-  )
+  tryCatch({
+    path <- uploaded_file_path(input$workspaceUpload, "workspaceUpload")
+    pending_workspace(read_workspace(path))
+  }, error = function(e) workspace_error(conditionMessage(e)))
 })
 output$workspacePreview <- renderUI({
   saved <- pending_workspace()
