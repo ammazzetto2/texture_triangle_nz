@@ -477,6 +477,67 @@ test("chart clicks select isolated, nearby and coincident samples in both views"
   await expect(page.locator("#plotSelection")).toContainText("Corner");
 });
 
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640 }]) {
+  test(`cancelling the sample chooser returns to its chart at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openWorkspace(page);
+    await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
+    await page.locator("#fileUpload").setInputFiles({
+      name: "shared.csv", mimeType: "text/csv",
+      buffer: Buffer.from("soil,sand,silt,clay\nFirst,50,25,25\nSecond,50,25,25\nCorner,100,0,0\n"),
+    });
+    await expect(page.locator("#uploadStatus")).toHaveText("3 rows are ready to import.");
+    await page.locator("#confirmImportBtn").click();
+    await clickSamplePoint(page, "ternaryPlot", 3);
+    await expect(page.locator("#plotSelection")).toContainText("Corner");
+
+    for (const view of ["ternaryPlot", "enlargedPlot"]) {
+      if (view === "enlargedPlot") await page.getByRole("button", { name: "Enlarge", exact: true }).click();
+      for (const dismissal of ["Cancel", "Escape", "backdrop"]) {
+        // Bootstrap ignores dismissal while the opening transition is running.
+        const chooserShown = page.evaluate(() => new Promise(resolve => {
+          function onShown(event) {
+            if (!event.target.querySelector("#clickedSampleRow")) return;
+            document.removeEventListener("shown.bs.modal", onShown);
+            resolve();
+          }
+          document.addEventListener("shown.bs.modal", onShown);
+        }));
+        await clickSamplePoint(page, view, 1);
+        await chooserShown;
+        await expect(page.locator("#clickedSampleRow option")).toHaveCount(2);
+        await page.locator("#clickedSampleRow").selectOption("2");
+        if (dismissal === "Cancel") {
+          await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        } else if (dismissal === "Escape") {
+          await page.getByRole("button", { name: "Cancel", exact: true }).focus();
+          await page.keyboard.press("Escape");
+        } else {
+          await page.locator("#shiny-modal").click({ position: { x: 2, y: 2 } });
+        }
+        await expect(page.locator("#clickedSampleRow")).toHaveCount(0);
+        await expect(page.locator("#plotSelection")).toContainText("Corner");
+        if (view === "enlargedPlot") {
+          await expect(page.locator("#enlargedPlot img")).toBeVisible();
+          await expect(page.locator("#enlargedSelection")).toContainText("Corner");
+          await expect(page.locator("#shiny-modal")).toHaveCount(1);
+          await expect(page.locator(".modal-backdrop")).toHaveCount(1);
+        } else {
+          await expect(page.locator("#shiny-modal")).toHaveCount(0);
+        }
+      }
+    }
+    await clickSamplePoint(page, "enlargedPlot", 1);
+    await page.locator("#clickedSampleRow").selectOption("2");
+    await page.getByRole("button", { name: "Highlight sample", exact: true }).click();
+    await expect(page.locator("#enlargedSelection")).toContainText("Second");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.locator("#shiny-modal")).toHaveCount(0);
+    await expect(page.locator(".modal-backdrop")).toHaveCount(0);
+    await expect(page.locator("#plotSelection")).toContainText("Second");
+  });
+}
+
 test("sample hit targets follow resizing and high-DPI touch input", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 2, hasTouch: true });
   const page = await context.newPage();

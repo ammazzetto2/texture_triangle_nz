@@ -16,3 +16,13 @@ document.addEventListener("click", event => {
     system: map.system, view: image.parentElement.id,
   }, { priority: "event" });
 });
+
+// Cancel, Escape, and backdrop dismissal all close the chooser through this event.
+document.addEventListener("shown.bs.modal", event => {
+  const modal = event.target;
+  const title = modal.querySelector("#plot-selection-title");
+  if (!title) return;
+  modal.addEventListener("hidden.bs.modal", () => {
+    Shiny.setInputValue("cancelPlotSelection", title.dataset.selectionId, { priority: "event" });
+  }, { once: true });
+});

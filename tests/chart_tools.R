@@ -107,3 +107,50 @@ shiny::testServer(app_env$server, {
   stopifnot(selected_sample() == 3L)
 })
 cat("Chart clicks: single and shared selections, enlarged summary, stale rows, undo and system changes PASS\n")
+
+shiny::testServer(app_env$server, {
+  session$setInputs(dataset = "New Zealand", confirmPlotSelection = 0)
+  change_samples(shared, "Loaded cancellation fixture")
+  session$setInputs(viewSample = list(row = 3, revision = data_revision()))
+  previous <- undo_state()
+  modals <- list()
+  session$sendModal <- function(type, message) {
+    modals[[length(modals) + 1L]] <<- list(type = type, message = message)
+  }
+  for (view in c("ternaryPlot", "enlargedPlot")) {
+    target <- list(rows = c(1, 2, 4), revision = data_revision(), system = "New Zealand", view = view)
+    session$setInputs(plotSampleClick = target)
+    choice_id <- pending_plot_selection()$id
+    modals <- list()
+    session$setInputs(cancelPlotSelection = choice_id)
+    stopifnot(is.null(pending_plot_selection()), identical(selected_sample(), 3L),
+      identical(soil_data(), shared), identical(undo_state(), previous))
+    if (view == "enlargedPlot") {
+      stopifnot(length(modals) == 1L, modals[[1]]$type == "show",
+        grepl("Enlarged triangle", modals[[1]]$message$html, fixed = TRUE))
+    } else {
+      stopifnot(length(modals) == 0L)
+    }
+    # Late confirmation and duplicate dismissal cannot apply a cancelled choice.
+    modal_count <- length(modals)
+    session$setInputs(clickedSampleRow = "2", confirmPlotSelection = if (view == "ternaryPlot") 1 else 2,
+      cancelPlotSelection = choice_id)
+    stopifnot(identical(selected_sample(), 3L), length(modals) == modal_count)
+  }
+
+  session$setInputs(plotSampleClick = target)
+  old_id <- pending_plot_selection()$id
+  session$setInputs(plotSampleClick = modifyList(target, list(rows = c(1, 4))))
+  current <- pending_plot_selection()
+  stopifnot(!identical(current$id, old_id))
+  modals <- list()
+  session$setInputs(cancelPlotSelection = old_id)
+  stopifnot(identical(pending_plot_selection(), current), length(modals) == 0L)
+  # Returning to the enlarged chart renders the current dataset after a change.
+  change_samples(shared[-1, ], "Removed a sample while choosing")
+  session$setInputs(cancelPlotSelection = current$id)
+  stopifnot(is.null(pending_plot_selection()), is.null(selected_sample()),
+    identical(soil_data(), shared[-1, ]), length(modals) == 1L,
+    grepl("Enlarged triangle", modals[[1]]$message$html, fixed = TRUE))
+})
+cat("Chart cancellation: source view, retained highlight, cleared choices and delayed events PASS\n")

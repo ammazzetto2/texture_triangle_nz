@@ -2,6 +2,7 @@
 # Loaded into the current server session by soil_triangle.R.
 
 pending_plot_selection <- reactiveVal(NULL)
+plot_selection_id <- reactiveVal(0L)
 observeEvent(input$viewSample, {
   row <- current_row(input$viewSample)
   req(row)
@@ -39,17 +40,27 @@ observeEvent(input$plotSampleClick, {
     selected_sample(rows[1])
     return()
   }
-  pending_plot_selection(list(rows = rows, revision = target$revision, system = target$system, view = target$view))
+  plot_selection_id(plot_selection_id() + 1L)
+  choice_id <- as.character(plot_selection_id())
+  pending_plot_selection(list(id = choice_id, rows = rows, revision = target$revision,
+    system = target$system, view = target$view))
   samples <- soil_data()[rows, ]
   choices <- sprintf("%d. %s — sand %g%%, silt %g%%, clay %g%%", rows, samples$soil,
     samples$sand, samples$silt, samples$clay)
-  showModal(modalDialog(title = "Choose a sample",
+  showModal(modalDialog(title = tags$span(id = "plot-selection-title", `data-selection-id` = choice_id, "Choose a sample"),
     tags$p("These samples are close to the position you clicked. Row numbers distinguish repeated names."),
     selectInput("clickedSampleRow", "Sample", choices = stats::setNames(rows, choices),
       width = "100%", selectize = FALSE),
     footer = tagList(modalButton("Cancel"), actionButton("confirmPlotSelection", "Highlight sample", class = "btn-primary")),
     easyClose = TRUE))
 })
+observeEvent(input$cancelPlotSelection, {
+  pending <- pending_plot_selection()
+  # A delayed dismissal from an older dialog cannot cancel a newer choice.
+  req(pending, identical(input$cancelPlotSelection, pending$id))
+  pending_plot_selection(NULL)
+  if (pending$view == "enlargedPlot") show_enlarged_plot()
+}, ignoreInit = TRUE)
 observeEvent(input$confirmPlotSelection, {
   pending <- pending_plot_selection()
   req(pending)

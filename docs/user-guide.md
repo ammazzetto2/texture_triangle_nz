@@ -44,6 +44,8 @@ See the [README](../README.md#quick-start) for installation and startup.
   and classification. When several markers are close to the click, choose a
   sample from the list. Row numbers distinguish repeated names. This works in
   the main and enlarged charts, including when sample labels are hidden.
+  Cancel, Escape, or clicking outside the chooser returns to the chart where
+  it was opened and preserves the current highlight.
 - **Enlarge** opens a larger chart using the current label controls and highlight.
 - **PNG** downloads a 3000 × 2700 pixel chart with the system name and current
   highlight. All samples are included, even when Results is filtered.
