@@ -34,7 +34,7 @@ server <- function(input, output, session) {
   selected_sample <- reactiveVal(NULL)
 
   change_samples <- function(samples, description) {
-    undo_state(list(data = soil_data(), description = description))
+    undo_state(list(data = soil_data(), selected_row = selected_sample(), description = description))
     soil_data(samples)
     selected_sample(NULL)
     data_revision(data_revision() + 1L)

@@ -12,6 +12,8 @@ risky <- c("=1+1", "+1+1", "-1+1", "@SUM(1,1)", " =1+1", "\t=1+1",
   "\uFF1D1+1", "\uFF0B1+1", "\uFF0D1+1", "\uFF20SUM(1,1)", "\u00A0=1+1", "\uFEFF=1+1",
   '=SUM(1,2)&"quoted"', '=1+1";,=1+1', "=1+1\nsecond line")
 expected <- ifelse(startsWith(risky, "\t"), risky, paste0("\t", risky))
+# R's CSV reader normalizes carriage returns inside quoted fields to newlines.
+expected_read <- gsub("\r", "\n", expected, fixed = TRUE)
 ordinary <- c("001", "NA", "Sample A", "A-B", "A+B", "a@b", "O'Brien", "'Quoted name",
   'Paddock, "north"', "Łąka\nnorth", 'field",=1+1')
 fixture <- data.frame(text = c(risky, ordinary, NA_character_),
@@ -20,8 +22,10 @@ original <- fixture
 path <- tempfile(fileext = ".csv")
 app_env$write_spreadsheet_csv(fixture, path)
 exported <- read_text_csv(path)
-stopifnot(identical(exported$text, c(expected, ordinary, "NA")),
+contents <- rawToChar(readBin(path, "raw", n = file.info(path)$size))
+stopifnot(identical(exported$text, c(expected_read, ordinary, "NA")),
   identical(as.numeric(exported$number), fixture$number), identical(fixture, original),
+  grepl('"\t\r=1+1"', contents, fixed = TRUE),
   any(grepl('"\t=1+1"', readLines(path), fixed = TRUE)),
   any(grepl('"\t=SUM(1,2)&""quoted"""', readLines(path), fixed = TRUE)))
 # Exporting an already protected field must not accumulate tabs.
@@ -67,9 +71,10 @@ shiny::testServer(app_env$server, session = upload_test_session(), {
   write.csv(invalid, path, row.names = FALSE)
   upload_fixture(session, "fileUpload", path)
   issues <- upload_inspection()$issues
-  stopifnot(nrow(issues) == length(risky), identical(issues$value, risky))
+  stopifnot(nrow(issues) == length(risky),
+    identical(issues$value, gsub("\r", "\n", risky, fixed = TRUE)))
   report <- read_text_csv(output$downloadUploadErrors)
-  stopifnot(identical(report$value, expected), identical(report$field, issues$field),
+  stopifnot(identical(report$value, expected_read), identical(report$field, issues$field),
     identical(as.integer(report$row), issues$row), identical(soil_data(), samples))
 })
 unlink(c(path, saved))

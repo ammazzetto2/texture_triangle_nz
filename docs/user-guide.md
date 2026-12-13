@@ -57,8 +57,9 @@ See the [README](../README.md#quick-start) for installation and startup.
 - **View** beside a Results row highlights that exact sample with a blue ring,
   bold label and composition summary. This also works with duplicate names and
   filtered results. The highlighted label stays visible when other labels are
-  hidden. **Clear highlight** removes the selection. Changes to sample data,
-  including Undo, clear the highlight so it cannot move to another row.
+  hidden. **Clear highlight** removes the selection. Changes to sample data
+  clear the highlight so it cannot move to another row. Undo restores the
+  previous dataset and its highlighted sample.
 
 ### Results navigation
 

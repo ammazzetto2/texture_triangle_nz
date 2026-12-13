@@ -31,7 +31,7 @@ observeEvent(input$undoDataBtn, {
   previous <- undo_state()
   req(previous)
   soil_data(previous$data)
-  selected_sample(NULL)
+  selected_sample(previous$selected_row)
   data_revision(data_revision() + 1L)
   if (!is.null(previous$workspace)) apply_workspace_settings(previous$workspace)
   if (!is.null(previous$saved_workspace)) saved_workspace(previous$saved_workspace)

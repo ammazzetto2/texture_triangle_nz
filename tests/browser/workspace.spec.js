@@ -376,6 +376,9 @@ test("unsaved workspace warns before leaving and saving clears the warning", asy
   expect(await (await csvDownload).failure()).toBeNull();
   await expect(status).toContainText("Unsaved changes");
 
+  await page.getByRole("tab", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: "View sample 1 Keep this sample", exact: true }).click();
+  await expect(page.locator("#plotSelection")).toContainText("Keep this sample");
   await page.getByRole("button", { name: "Workspace", exact: true }).click();
   const workspaceDownload = page.waitForEvent("download");
   await page.locator("#downloadWorkspace").click();
@@ -389,7 +392,10 @@ test("unsaved workspace warns before leaving and saving clears the warning", asy
 
   await addSample(page, "Undo this sample");
   await expect(status).toContainText("Unsaved changes");
+  await expect(page.locator("#clearPlotSelection")).toHaveCount(0);
   await page.locator("#undoDataBtn").click();
+  await expect(page.locator("#plotSelection")).toContainText("Keep this sample");
+  await expect(page.locator("#clearPlotSelection")).toBeVisible();
   await expect(status).toHaveText("No unsaved changes");
   const unexpectedDialogs = [];
   const acceptUnexpected = async dialog => {
