@@ -20,6 +20,7 @@ ui <- build_app_ui()
 # Shared workspace state belongs to each session. Feature files use this same
 # environment so sample changes, table revisions, and chart selection stay aligned.
 server <- function(input, output, session) {
+  uploaded_file_path <- register_session_uploads(session)
   # Initialize empty dataframe to hold soil data
   soil_data <- reactiveVal(data.frame(
     soil = character(),
@@ -33,7 +34,7 @@ server <- function(input, output, session) {
   selected_sample <- reactiveVal(NULL)
 
   change_samples <- function(samples, description) {
-    undo_state(list(data = soil_data(), description = description))
+    undo_state(list(data = soil_data(), selected_row = selected_sample(), description = description))
     soil_data(samples)
     selected_sample(NULL)
     data_revision(data_revision() + 1L)

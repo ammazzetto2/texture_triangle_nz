@@ -1,4 +1,6 @@
 # Versioned JSON stores measurements and settings. Results are recalculated.
+application_version <- unname(read.dcf("DESCRIPTION", fields = "Version")[1, 1])
+
 workspace_settings <- function(system, show_labels, avoid_overlap, selected_row = NULL) {
   list(classification_system = system, chart = list(
     show_labels = show_labels, avoid_overlap = avoid_overlap, selected_row = selected_row))
@@ -6,7 +8,8 @@ workspace_settings <- function(system, show_labels, avoid_overlap, selected_row 
 
 write_workspace <- function(path, samples, settings) {
   jsonlite::write_json(list(
-    format = "soil-texture-workspace", version = 1L,
+    format = "soil-texture-workspace", version = 2L,
+    application = list(version = application_version, r_version = as.character(getRversion())),
     samples = samples, classification_system = settings$classification_system,
     chart = settings$chart
   ), path, auto_unbox = TRUE, dataframe = "rows", null = "null", digits = NA, pretty = TRUE)
@@ -25,12 +28,21 @@ read_workspace <- function(path) {
       flag = is.logical(value))
   }
   fail <- function(message) stop(message, call. = FALSE)
-  if (!fields_match(data, c("format", "version", "samples", "classification_system", "chart")) ||
-      !identical(data$format, "soil-texture-workspace")) {
+  if (!is.list(data) || !identical(data$format, "soil-texture-workspace")) {
     fail("Choose a Soil Texture workspace file.")
   }
-  if (!scalar(data$version, "number") || data$version != 1) {
+  if (!scalar(data$version, "number") || !data$version %in% c(1, 2)) {
     fail("This workspace version is unsupported.")
+  }
+  fields <- c("format", "version", "samples", "classification_system", "chart")
+  if (data$version == 2) fields <- c(fields, "application")
+  if (!fields_match(data, fields)) fail("Choose a Soil Texture workspace file.")
+  if (data$version == 2 && (
+      !fields_match(data$application, c("version", "r_version")) ||
+      !all(vapply(data$application, function(version) {
+        scalar(version, "text") && grepl("^[0-9]+([.-][0-9]+)+$", version)
+      }, logical(1))))) {
+    fail("Workspace application versions must be valid version strings.")
   }
   if (!scalar(data$classification_system, "text") ||
       !data$classification_system %in% names(classification_systems)) {
@@ -64,5 +76,6 @@ read_workspace <- function(path) {
     fail("The highlighted sample does not exist in this workspace.")
   }
   list(samples = samples, settings = workspace_settings(
-    data$classification_system, chart$show_labels, chart$avoid_overlap, selected))
+    data$classification_system, chart$show_labels, chart$avoid_overlap, selected),
+    application = data$application)
 }

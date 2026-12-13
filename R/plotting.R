@@ -1,3 +1,22 @@
+# Draw and locate markers on the same graphics device. Positions are fractions
+# of the full image, accounting for margins, aspect ratio and triangle orientation.
+draw_soil_plot <- function(plot) {
+  built <- ggtern::ggplot_build(plot)
+  table <- ggtern::ggplot_gtable(built)
+  grid::grid.newpage()
+  grid::grid.draw(table)
+  points <- built$data[[5]] # Sample marker layer in build_soil_plot().
+  if (!nrow(points)) return(data.frame(row = integer(), x = numeric(), y = numeric()))
+  panel <- table$layout[table$layout$name == "panel", ]
+  grid::seekViewport(sprintf("panel.%d-%d-%d-%d", panel$t, panel$l, panel$b, panel$r))
+  points <- built$layout$coord$transform(points, built$layout$panel_params[[1]])
+  position <- grid::deviceLoc(grid::unit(points$x, "npc"), grid::unit(points$y, "npc"), valueOnly = TRUE)
+  grid::upViewport(0)
+  inches <- grDevices::dev.size("in")
+  data.frame(row = seq_len(nrow(points)), x = position$x / inches[1],
+    y = 1 - position$y / inches[2])
+}
+
 # Exact compositions only: nearby points retain their individual coordinates.
 coincident_sample_groups <- function(samples) {
   samples$row <- seq_len(nrow(samples))
@@ -173,9 +192,12 @@ build_soil_plot <- function(samples, system, text_scale = 1, show_labels = TRUE,
     ggplot2::geom_text(data = labels, ggtern::aes(label = display_label, angle = angle, size = font_size),
                       position = "identity",
                       colour = "#25392f") +
+    ggplot2::geom_path(data = outline, linewidth = 0.7, colour = "#4a554c") +
+    # Mask the class geometry before drawing samples, so complete markers can
+    # straddle the triangle boundary at their exact composition coordinates.
+    ggtern::geom_mask() +
     ggplot2::geom_point(data = points, size = 3.5, shape = 21, stroke = 0.7,
                        fill = "#a3452c", colour = "white") +
-    ggplot2::geom_path(data = outline, linewidth = 0.7, colour = "#4a554c") +
     ggplot2::geom_point(data = selected, size = 6, shape = 21, stroke = 1.4,
                        fill = NA, colour = "#173f70") +
     soil_label_layer(chart_labels, labels, points, avoid_overlap) +

@@ -29,7 +29,7 @@ and export results or a high-resolution chart.
 
 ## Quick start
 
-Install **R 4.6.1** (the version recorded in the lockfile), clone this repository,
+Install **R 4.6.2** (the version recorded in the lockfile), clone this repository,
 and run from its root folder:
 
 ```sh

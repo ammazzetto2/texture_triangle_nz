@@ -171,6 +171,6 @@ output$workspaceStats <- renderUI({
 output$downloadDataBtn <- downloadHandler(
   filename = function() "soil_texture_results.csv",
   content = function(file) {
-    write.csv(classified_data(), file, row.names = FALSE)
+    write_spreadsheet_csv(classified_data(), file)
   }
 )

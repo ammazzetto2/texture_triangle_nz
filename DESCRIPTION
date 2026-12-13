@@ -1,6 +1,6 @@
 Type: Project
 Title: Soil Texture Triangle
-Version: 0.0.0
+Version: 0.1.0
 Description: An R Shiny workspace for soil texture classification.
 Imports:
     shiny,

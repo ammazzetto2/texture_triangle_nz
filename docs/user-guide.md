@@ -40,6 +40,12 @@ See the [README](../README.md#quick-start) for installation and startup.
 
 ### Chart tools
 
+- Click or tap a sample point to highlight it and see its full name, percentages
+  and classification. When several markers are close to the click, choose a
+  sample from the list. Row numbers distinguish repeated names. This works in
+  the main and enlarged charts, including when sample labels are hidden.
+  Cancel, Escape, or clicking outside the chooser returns to the chart where
+  it was opened and preserves the current highlight.
 - **Enlarge** opens a larger chart using the current label controls and highlight.
 - **PNG** downloads a 3000 × 2700 pixel chart with the system name and current
   highlight. All samples are included, even when Results is filtered.
@@ -53,8 +59,9 @@ See the [README](../README.md#quick-start) for installation and startup.
 - **View** beside a Results row highlights that exact sample with a blue ring,
   bold label and composition summary. This also works with duplicate names and
   filtered results. The highlighted label stays visible when other labels are
-  hidden. **Clear highlight** removes the selection. Changes to sample data,
-  including Undo, clear the highlight so it cannot move to another row.
+  hidden. **Clear highlight** removes the selection. Changes to sample data
+  clear the highlight so it cannot move to another row. Undo restores the
+  previous dataset and its highlighted sample.
 
 ### Results navigation
 
@@ -129,6 +136,13 @@ not the previous system selection or undo history. Both modes offer Append and
 Replace, with single-step Undo after import.
 Sample names such as `001` and `NA` are preserved as text.
 
+Results CSVs and error reports prefix formula-like text with a tab inside the
+quoted field to prevent formula evaluation in Excel. This covers values beginning
+with `=`, `+`, `-`, or `@`, including leading whitespace and full-width variants.
+The app removes the protective tab when reimporting sample names. Other CSV
+readers may retain it, and spreadsheet handling varies by application and import
+settings. [CSV injection guidance](https://owasp.org/www-community/attacks/CSV_Injection)
+
 The preview shows the first 10 rows and up to 25 issues. **Download all errors**
 exports every issue with its sample row number (excluding the header), field,
 original value and explanation. Correct the source file and select it again;
@@ -161,8 +175,20 @@ still displays its name. Nearby compositions remain separate.
 
 Open **Workspace** beside Download CSV and choose **Save workspace**. The JSON
 file includes all samples (including duplicates), the selected classification
-system, both label options, and the highlighted sample. Save again after making
-changes you want to keep.
+system, both label options, and the highlighted sample. It also records the
+application and R versions used to save it. Save again after making changes
+you want to keep.
+
+The workspace controls show **Unsaved changes** when samples or saved chart
+settings differ from the last workspace save or restore. Undoing changes back
+to that state clears the indicator. Results filters and unfinished entry forms
+are outside the saved workspace. CSV and PNG exports leave this indicator active
+because a workspace save includes the chart settings as well as the samples.
+
+While changes are unsaved, the app requests the browser's confirmation before
+refreshing or leaving. The browser controls this prompt's wording and availability.
+Saving successfully generates a JSON download and clears the indicator. Check
+that the download completed and keep the file before closing the session.
 
 To resume, open **Workspace**, select the saved JSON file, check its sample count
 and classification system, then choose **Restore workspace**. Restoration replaces
@@ -170,7 +196,11 @@ the current samples, selects the saved system and chart settings, clears Results
 filters, and opens Triangle. Classifications are recalculated from the current
 definitions. Empty workspaces can also be saved and restored.
 
-The app validates the file before changing session data. An unsupported version,
+The preview shows the saved application and R versions and flags a different
+application version. Earlier workspace files also load, with a message that
+version information is unavailable. Each new save records the current versions.
+
+The app validates the file before changing session data. An unsupported file-format version,
 unknown classification system, or invalid sample leaves the current workspace
 intact. Immediately after restoration, **Undo** restores the previous samples,
 classification system, label settings, and highlighted sample. A subsequent

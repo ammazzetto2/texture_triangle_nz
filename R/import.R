@@ -1,3 +1,33 @@
+# Shiny creates upload paths on the server in @uploadEnd. Ordinary browser
+# input messages can also set file inputs, so they must match that trusted record.
+# This internal hook is covered by browser tests against the locked Shiny version.
+register_session_uploads <- function(session) {
+  uploaded <- list()
+  finish_upload <- session$`@uploadEnd`
+  stopifnot(is.function(finish_upload))
+  if (bindingIsLocked("@uploadEnd", session)) {
+    unlockBinding("@uploadEnd", session)
+    on.exit(lockBinding("@uploadEnd", session))
+  }
+  session$`@uploadEnd` <- function(jobId, inputId) {
+    result <- finish_upload(jobId, inputId)
+    if (inputId %in% c("fileUpload", "workspaceUpload")) {
+      uploaded[[inputId]] <<- shiny::isolate(session$input[[inputId]])
+    }
+    invisible(result)
+  }
+  function(file, input_id) {
+    trusted <- uploaded[[input_id]]
+    if (is.null(trusted) || !is.data.frame(file) || nrow(file) != 1L ||
+        !identical(file, trusted)) {
+      stop("Choose a file uploaded in this session using Browse.", call. = FALSE)
+    }
+    path <- trusted$datapath[[1]]
+    if (!file.exists(path)) stop("The uploaded file is unavailable. Choose it again using Browse.", call. = FALSE)
+    path
+  }
+}
+
 # Read as text so mapped sample identifiers retain leading zeroes and literal NA.
 read_upload_table <- function(path, format = "samples") {
   format <- match.arg(format, c("samples", "results"))

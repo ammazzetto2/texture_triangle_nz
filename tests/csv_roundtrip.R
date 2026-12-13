@@ -2,6 +2,7 @@ source("R/dependencies.R")
 ensure_project_dependencies()
 app_env <- new.env()
 source("soil_triangle.R", local = app_env)
+source("tests/helpers/uploads.R")
 
 expect_error <- function(expr, pattern) {
   message <- tryCatch({ force(expr); NULL }, error = conditionMessage)
@@ -23,27 +24,28 @@ roundtrip_samples <- rbind(samples, samples[1, ])
 rownames(roundtrip_samples) <- NULL
 for (system in systems) {
   saved <- tempfile(fileext = ".csv")
-  shiny::testServer(app_env$server, {
+  shiny::testServer(app_env$server, session = upload_test_session(), {
     session$setInputs(dataset = system)
     change_samples(roundtrip_samples, "Export fixture")
     session$flushReact()
     file.copy(output$downloadDataBtn, saved)
   })
-  shiny::testServer(app_env$server, {
+  shiny::testServer(app_env$server, session = upload_test_session(), {
     session$setInputs(dataset = system, csvFormat = "results", confirmImportBtn = 0,
       undoDataBtn = 0, importAction = "replace", duplicateAction = "keep")
-    session$setInputs(fileUpload = list(datapath = saved))
+    upload_fixture(session, "fileUpload", saved)
     stopifnot(nrow(soil_data()) == 0L, nrow(upload_inspection()$issues) == 0L)
     session$setInputs(confirmImportBtn = 1)
     stopifnot(isTRUE(all.equal(soil_data(), roundtrip_samples)),
       isTRUE(all.equal(classified_data(), app_env$classify_soil_data(roundtrip_samples, system))))
     # Repeated uploads honor both duplicate choices and preserve undo.
     previous <- undo_state()
-    session$setInputs(importAction = "append", duplicateAction = "skip",
-      fileUpload = list(datapath = saved))
+    session$setInputs(importAction = "append", duplicateAction = "skip")
+    upload_fixture(session, "fileUpload", saved)
     session$setInputs(confirmImportBtn = 2)
     stopifnot(isTRUE(all.equal(soil_data(), roundtrip_samples)), identical(undo_state(), previous))
-    session$setInputs(duplicateAction = "keep", fileUpload = list(datapath = saved))
+    session$setInputs(duplicateAction = "keep")
+    upload_fixture(session, "fileUpload", saved)
     session$setInputs(confirmImportBtn = 3)
     stopifnot(nrow(soil_data()) == 2L * nrow(roundtrip_samples))
     session$setInputs(undoDataBtn = 1)
@@ -52,7 +54,29 @@ for (system in systems) {
   unlink(saved)
 }
 
-# Both entry points reject the same malformed records and headers.
+# Final line breaks are optional for samples and downloaded results. Keep text
+# identifiers, quoted commas, quotes and embedded newlines intact in both paths.
+for (format in c("samples", "results")) {
+  for (rows in c(1L, nrow(samples))) {
+    expected <- samples[seq_len(rows), ]
+    data <- if (format == "results") app_env$classify_soil_data(expected, "New Zealand") else expected
+    lines <- capture.output(write.csv(data, row.names = FALSE))
+    for (ending in c("\n", "\r\n")) {
+      for (final_newline in c(FALSE, TRUE)) {
+        contents <- paste(lines, collapse = ending)
+        if (final_newline) contents <- paste0(contents, ending)
+        writeBin(charToRaw(contents), csv)
+        stopifnot(isTRUE(all.equal(app_env$read_soil_csv(csv, format), expected)))
+        raw <- app_env$read_upload_table(csv, format)
+        inspected <- app_env$inspect_upload(raw, app_env$default_upload_mapping(raw))
+        stopifnot(nrow(inspected$issues) == 0L, isTRUE(all.equal(inspected$samples, expected)))
+      }
+    }
+  }
+}
+
+# Both entry points reject malformed records and headers with or without a
+# final newline, including unterminated quotes that produce parser warnings.
 malformed <- list(
   c("soil,sand,silt,clay", "Short,50,25"),
   c("soil,sand,silt,clay", "Long,50,25,25,extra"),
@@ -61,10 +85,14 @@ malformed <- list(
   c("soil,sand,,clay", "Blank,50,25,25")
 )
 for (i in seq_along(malformed)) {
-  writeLines(malformed[[i]], csv)
   expected <- if (i <= 3L) "Could not read the CSV" else "Column names must be nonblank and unique"
-  expect_error(app_env$read_soil_csv(csv), expected)
-  expect_error(app_env$read_upload_table(csv), expected)
+  for (final_newline in c(FALSE, TRUE)) {
+    contents <- paste(malformed[[i]], collapse = "\n")
+    if (final_newline) contents <- paste0(contents, "\n")
+    writeBin(charToRaw(contents), csv)
+    expect_error(app_env$read_soil_csv(csv), expected)
+    expect_error(app_env$read_upload_table(csv), expected)
+  }
 }
 # Invalid numeric fields are rejected consistently after parsing.
 for (value in c("", "NA", "NaN", "Inf", "TRUE", "50%", "-1", "101")) {
@@ -101,7 +129,7 @@ write.csv(exported[FALSE, ], csv, row.names = FALSE)
 expect_error(app_env$read_soil_csv(csv, "results"), "at least one")
 unlink(csv)
 
-shiny::testServer(app_env$server, {
+shiny::testServer(app_env$server, session = upload_test_session(), {
   session$setInputs(dataset = "New Zealand", undoDataBtn = 0)
   change_samples(samples, "Initial samples")
   saved <- tempfile(fileext = ".csv")
@@ -114,8 +142,8 @@ shiny::testServer(app_env$server, {
   historical$classification_system <- "Unknown historical edition"
   historical$classification_candidates <- "saved candidates"
   write.csv(historical, saved, row.names = FALSE)
-  session$setInputs(csvFormat = "results", dataset = "USDA",
-                    fileUpload = list(datapath = saved))
+  session$setInputs(csvFormat = "results", dataset = "USDA")
+  upload_fixture(session, "fileUpload", saved)
   stopifnot(identical(soil_data(), original))
   session$setInputs(duplicateAction = "keep", confirmImportBtn = 1)
   stopifnot(nrow(soil_data()) == 10L,
@@ -131,7 +159,8 @@ shiny::testServer(app_env$server, {
   bad_path <- tempfile(fileext = ".csv")
   historical$clay[1] <- -1
   write.csv(historical, bad_path, row.names = FALSE)
-  session$setInputs(csvFormat = "results", fileUpload = list(datapath = bad_path))
+  session$setInputs(csvFormat = "results")
+  upload_fixture(session, "fileUpload", bad_path)
   stopifnot(identical(soil_data(), original), is.null(undo_state()))
   unlink(c(saved, bad_path))
 })
