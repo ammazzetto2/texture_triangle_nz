@@ -129,6 +129,11 @@ test("editing saves results and returns keyboard focus to the row", async ({ pag
   await addSample(page, "Original");
   await page.getByRole("tab", { name: "Results", exact: true }).click();
   await page.getByRole("button", { name: "Edit sample 1 Original", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit sample", exact: true })).toBeVisible();
+  await expect(page.locator("#editSampleName")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator("#editSampleName")).toBeFocused();
   await page.locator("#editSampleName").fill("Renamed");
   await page.locator("#editSand").fill("40");
@@ -463,6 +468,7 @@ test("chart clicks select isolated, nearby and coincident samples in both views"
   await page.locator("#clickedSampleRow").selectOption("2");
   await page.getByRole("button", { name: "Highlight sample", exact: true }).click();
   await expect(page.locator("#clickedSampleRow")).toBeHidden();
+  await expect(page.locator("#classification-workspace")).toBeFocused();
   await expect(page.locator("#plotSelection")).toContainText("Same");
   await page.getByRole("button", { name: "Enlarge", exact: true }).click();
   await clickSamplePoint(page, "enlargedPlot", 1);
@@ -478,6 +484,42 @@ test("chart clicks select isolated, nearby and coincident samples in both views"
 });
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640 }]) {
+  test(`dialogs have accessible names and restore keyboard focus at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openWorkspace(page);
+    await addSample(page, "First");
+    await addSample(page, "Second");
+    for (const [button, title] of [
+      ["Workspace", "Save or restore workspace"],
+      ["Shared positions 1", "Samples at shared positions"],
+      ["Class key", "Class key"],
+      ["Enlarge", "Enlarged triangle"],
+    ]) {
+      const opener = page.getByRole("button", { name: button, exact: true });
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      await expect(dialog).toHaveAttribute("aria-modal", "true");
+      await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeFocused();
+      const close = dialog.getByRole("button", { name: "Close", exact: true });
+      // Moving backwards from the heading wraps to the last control.
+      await page.keyboard.press("Shift+Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect.poll(() => dialog.evaluate(modal => modal.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeFocused();
+      await close.focus();
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    }
+  });
+
   test(`cancelling the sample chooser returns to its chart at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openWorkspace(page);
@@ -494,17 +536,14 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640
     for (const view of ["ternaryPlot", "enlargedPlot"]) {
       if (view === "enlargedPlot") await page.getByRole("button", { name: "Enlarge", exact: true }).click();
       for (const dismissal of ["Cancel", "Escape", "backdrop"]) {
-        // Bootstrap ignores dismissal while the opening transition is running.
-        const chooserShown = page.evaluate(() => new Promise(resolve => {
-          function onShown(event) {
-            if (!event.target.querySelector("#clickedSampleRow")) return;
-            document.removeEventListener("shown.bs.modal", onShown);
-            resolve();
-          }
-          document.addEventListener("shown.bs.modal", onShown);
-        }));
         await clickSamplePoint(page, view, 1);
-        await chooserShown;
+        const chooser = page.getByRole("dialog", { name: "Choose a sample", exact: true });
+        await expect(chooser).toBeVisible();
+        await expect(page.locator("#clickedSampleRow")).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        await expect(chooser.getByRole("button", { name: "Highlight sample", exact: true })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(page.locator("#clickedSampleRow")).toBeFocused();
         await expect(page.locator("#clickedSampleRow option")).toHaveCount(2);
         await page.locator("#clickedSampleRow").selectOption("2");
         if (dismissal === "Cancel") {
@@ -518,12 +557,15 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640
         await expect(page.locator("#clickedSampleRow")).toHaveCount(0);
         await expect(page.locator("#plotSelection")).toContainText("Corner");
         if (view === "enlargedPlot") {
+          const enlarged = page.getByRole("dialog", { name: "Enlarged triangle", exact: true });
+          await expect(enlarged.getByRole("heading", { name: "Enlarged triangle", exact: true })).toBeFocused();
           await expect(page.locator("#enlargedPlot img")).toBeVisible();
           await expect(page.locator("#enlargedSelection")).toContainText("Corner");
           await expect(page.locator("#shiny-modal")).toHaveCount(1);
           await expect(page.locator(".modal-backdrop")).toHaveCount(1);
         } else {
           await expect(page.locator("#shiny-modal")).toHaveCount(0);
+          await expect(page.locator("#classification-workspace")).toBeFocused();
         }
       }
     }
@@ -531,10 +573,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640
     await page.locator("#clickedSampleRow").selectOption("2");
     await page.getByRole("button", { name: "Highlight sample", exact: true }).click();
     await expect(page.locator("#enlargedSelection")).toContainText("Second");
+    await expect(page.getByRole("heading", { name: "Enlarged triangle", exact: true })).toBeFocused();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.locator("#shiny-modal")).toHaveCount(0);
     await expect(page.locator(".modal-backdrop")).toHaveCount(0);
     await expect(page.locator("#plotSelection")).toContainText("Second");
+    await expect(page.getByRole("button", { name: "Enlarge", exact: true })).toBeFocused();
   });
 }
 

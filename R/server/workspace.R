@@ -38,7 +38,8 @@ apply_workspace_settings <- function(settings) {
 observeEvent(input$workspaceBtn, {
   pending_workspace(NULL)
   workspace_error("")
-  showModal(modalDialog(title = "Save or restore workspace",
+  showModal(modalDialog(title = tags$span(id = "workspace-title",
+    `data-modal-return` = "#workspaceBtn", "Save or restore workspace"),
     tags$p("Save samples, the classification system, label settings and highlighted sample."),
     downloadButton("downloadWorkspace", "Save workspace", class = "btn-primary"),
     fileInput("workspaceUpload", "Choose a workspace JSON file", accept = ".json", width = "100%"),

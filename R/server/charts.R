@@ -47,7 +47,10 @@ observeEvent(input$plotSampleClick, {
   samples <- soil_data()[rows, ]
   choices <- sprintf("%d. %s — sand %g%%, silt %g%%, clay %g%%", rows, samples$soil,
     samples$sand, samples$silt, samples$clay)
-  showModal(modalDialog(title = tags$span(id = "plot-selection-title", `data-selection-id` = choice_id, "Choose a sample"),
+  showModal(modalDialog(title = tags$span(id = "plot-selection-title", `data-selection-id` = choice_id,
+    `data-modal-focus` = "#clickedSampleRow",
+    `data-modal-return` = if (target$view == "enlargedPlot") "#enlargePlotBtn" else "#classification-workspace",
+    "Choose a sample"),
     tags$p("These samples are close to the position you clicked. Row numbers distinguish repeated names."),
     selectInput("clickedSampleRow", "Sample", choices = stats::setNames(rows, choices),
       width = "100%", selectize = FALSE),
@@ -85,7 +88,8 @@ output$coincidentControl <- renderUI({
 })
 observeEvent(input$coincidentBtn, {
   req(nrow(coincident_groups()))
-  showModal(modalDialog(title = "Samples at shared positions",
+  showModal(modalDialog(title = tags$span(id = "shared-positions-title",
+    `data-modal-return` = "#coincidentBtn", "Samples at shared positions"),
     tags$p("Count labels show samples with identical sand, silt and clay percentages."),
     uiOutput("coincidentChoices"),
     tags$div(class = "coincident-table", tabindex = "0", role = "region",
@@ -115,12 +119,14 @@ observeEvent(input$classKeyBtn, {
     short <- definition$label_overrides[[canonical_texture_label(label)]]$text
     tags$tr(tags$td(if (is.null(short)) label else short), tags$td(canonical_texture_label(label)))
   })
-  showModal(modalDialog(title = "Class key", tags$p(definition$display),
+  showModal(modalDialog(title = tags$span(id = "class-key-title",
+    `data-modal-return` = "#classKeyBtn", "Class key"), tags$p(definition$display),
     tags$table(class = "table", tags$thead(tags$tr(tags$th(scope = "col", "Plot label"), tags$th(scope = "col", "Class"))),
                tags$tbody(key)), easyClose = TRUE, footer = modalButton("Close")))
 })
 show_enlarged_plot <- function() {
-  showModal(modalDialog(title = "Enlarged triangle", size = "l",
+  showModal(modalDialog(title = tags$span(id = "enlarged-plot-title",
+    `data-modal-return` = "#enlargePlotBtn", "Enlarged triangle"), size = "l",
     tags$div(class = "plot-selection enlarged-selection", uiOutput("enlargedSelection")),
     tags$div(class = "enlarged-plot sample-click-plot", imageOutput("enlargedPlot", height = "100%")),
     tags$p(class = "field-help", "Click a sample point to highlight it. Close to change chart controls."),

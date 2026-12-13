@@ -11,6 +11,7 @@ build_app_ui <- function() {
     ),
     tags$head(tags$link(rel = "stylesheet", href = "app.css"),
               tags$script(src = "edit-focus.js", defer = NA),
+              tags$script(src = "modal-focus.js", defer = NA),
               tags$script(src = "workspace-state.js", defer = NA),
               tags$script(src = "plot-selection.js", defer = NA)),
     tags$a(class = "skip-link", href = "#classification-workspace", "Skip to texture workspace"),
