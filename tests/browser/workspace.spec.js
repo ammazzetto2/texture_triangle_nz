@@ -72,6 +72,35 @@ test("fresh sessions open on Triangle and keyboard entry reaches Results", async
   await expect(page.locator(".sample-results")).toContainText("Keyboard sample");
 });
 
+test("methodology notes return to the app through the keyboard-accessible back link", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByText("About & methodology", { exact: true }).click();
+  const notesReady = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "View methodology notes", exact: true }).click();
+  const notes = await notesReady;
+  await expect(notes.getByRole("heading", { name: "Methodology & limitations", exact: true })).toBeVisible();
+  await notes.getByRole("link", { name: "← Back to Soil Texture", exact: true }).focus();
+  await notes.keyboard.press("Enter");
+  await expect(notes.locator("#compositionTotal")).toContainText("100%");
+  await expect(notes.getByRole("tab", { name: "Triangle", exact: true })).toHaveAttribute("aria-selected", "true");
+  await notes.close();
+});
+
+test("methodology back link resolves within nested deployment paths", async ({ page, request, baseURL }) => {
+  const response = await request.get("/methodology.html");
+  expect(response.ok()).toBe(true);
+  // Render the served page at deployment URLs to exercise native relative
+  // link resolution.
+  await page.route("**/methodology.html*", route => route.fulfill({ response }));
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/soil_texture/", "/tools/soil_texture/"]) {
+    await page.goto(`${path}methodology.html?source=test#limitations`);
+    const back = page.getByRole("link", { name: "← Back to Soil Texture", exact: true });
+    await expect(back).toBeInViewport();
+    expect(await back.evaluate(link => link.href)).toBe(new URL(path, baseURL).href);
+  }
+});
+
 test("CSV mapping blocks invalid data and imports reviewed rows", async ({ page }) => {
   await openWorkspace(page);
   await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
