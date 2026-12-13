@@ -133,6 +133,13 @@ not the previous system selection or undo history. Both modes offer Append and
 Replace, with single-step Undo after import.
 Sample names such as `001` and `NA` are preserved as text.
 
+Results CSVs and error reports prefix formula-like text with a tab inside the
+quoted field to prevent formula evaluation in Excel. This covers values beginning
+with `=`, `+`, `-`, or `@`, including leading whitespace and full-width variants.
+The app removes the protective tab when reimporting sample names. Other CSV
+readers may retain it, and spreadsheet handling varies by application and import
+settings. [CSV injection guidance](https://owasp.org/www-community/attacks/CSV_Injection)
+
 The preview shows the first 10 rows and up to 25 issues. **Download all errors**
 exports every issue with its sample row number (excluding the header), field,
 original value and explanation. Correct the source file and select it again;

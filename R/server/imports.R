@@ -86,7 +86,11 @@ output$uploadPreview <- renderUI({
                  disabled = nrow(inspected$issues) > 0L))
 })
 output$downloadUploadErrors <- downloadHandler(filename = function() "soil_import_errors.csv",
-  content = function(file) { inspected <- upload_inspection(); req(inspected$issues); write.csv(inspected$issues, file, row.names = FALSE) })
+  content = function(file) {
+    inspected <- upload_inspection()
+    req(inspected$issues)
+    write_spreadsheet_csv(inspected$issues, file)
+  })
 observeEvent(input$confirmImportBtn, {
   pending <- pending_upload()
   inspected <- upload_inspection()
@@ -124,6 +128,6 @@ output$downloadTemplateBtn <- downloadHandler(
       silt = numeric(),
       clay = numeric()
     )
-    write.csv(template, file, row.names = FALSE)
+    write_spreadsheet_csv(template, file)
   }
 )

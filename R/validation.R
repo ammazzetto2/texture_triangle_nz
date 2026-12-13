@@ -82,3 +82,21 @@ read_soil_csv <- function(path, format = c("samples", "results")) {
   }
   samples
 }
+
+# Keep formula-like CSV text literal in spreadsheet applications. A tab inside
+# the quoted field survives Excel CSV saves. Sample import already trims it.
+# https://owasp.org/www-community/attacks/CSV_Injection
+write_spreadsheet_csv <- function(data, path) {
+  protect_text <- function(values) {
+    values <- as.character(values)
+    formula <- grepl("^[\\p{Z}\\p{C}\\s']*[=+@\\-\uFF1D\uFF0B\uFF0D\uFF20]", values, perl = TRUE)
+    control <- grepl("^[\t\r\n]", values)
+    protect <- !is.na(values) & (formula | control) & !startsWith(values, "\t")
+    values[protect] <- paste0("\t", values[protect])
+    values
+  }
+  text_columns <- vapply(data, function(column) is.character(column) || is.factor(column), logical(1))
+  data[text_columns] <- lapply(data[text_columns], protect_text)
+  names(data) <- protect_text(names(data))
+  write.csv(data, path, row.names = FALSE)
+}
