@@ -205,47 +205,48 @@ test("nearby samples and long names render with arranged labels", async ({ page 
 
 test("corner markers render at full size on desktop and mobile", async ({ page }) => {
   const chart = page.locator("#ternaryPlot img");
-  async function samplePixels() {
-    await expect.poll(() => chart.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
-    return chart.evaluate(image => {
-      const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d");
-      context.drawImage(image, 0, 0);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      let count = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        // Isolate the rust-coloured sample fill, allowing for PNG colour profiles.
-        if (pixels[i] > 120 && pixels[i] < 210 &&
-            pixels[i] > 1.6 * pixels[i + 1] && pixels[i] > 1.8 * pixels[i + 2]) count++;
-      }
-      return count;
-    });
-  }
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 640 }]) {
     await page.setViewportSize(viewport);
     // Discard the first viewport's fixture when starting the mobile session.
     if (viewport.width === 320) page.once("dialog", dialog => dialog.accept());
     await openWorkspace(page);
-    await addSample(page, "Interior");
-    await expect(chart).toHaveAttribute("alt", /with 1 sample points/);
-    const labelledSource = await chart.getAttribute("src");
+    // Hide labels before importing so every image containing the fixture is unlabelled.
     await page.locator("#showSampleLabels").uncheck();
-    await expect(chart).not.toHaveAttribute("src", labelledSource);
-    const interiorPixels = await samplePixels();
-    expect(interiorPixels).toBeGreaterThan(10);
-    const interiorSource = await chart.getAttribute("src");
     await page.getByRole("tab", { name: "CSV upload", exact: true }).click();
     await page.locator("#fileUpload").setInputFiles({
       name: "corners.csv", mimeType: "text/csv",
-      buffer: Buffer.from("soil,sand,silt,clay\nSand,100,0,0\nSilt,0,100,0\nClay,0,0,100\n"),
+      buffer: Buffer.from("soil,sand,silt,clay\nInterior,50,25,25\nSand,100,0,0\nSilt,0,100,0\nClay,0,0,100\n"),
     });
-    await expect(page.locator("#uploadStatus")).toHaveText("3 rows are ready to import.");
+    await expect(page.locator("#uploadStatus")).toHaveText("4 rows are ready to import.");
     await page.locator("#confirmImportBtn").click();
     await expect(chart).toHaveAttribute("alt", /with 4 sample points/);
-    await expect(chart).not.toHaveAttribute("src", interiorSource);
-    const ratio = await samplePixels() / interiorPixels;
+    const areas = await chart.evaluate(async image => {
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      function samplePixels(x, y, width, height) {
+        const pixels = context.getImageData(x, y, width, height).data;
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          // Isolate the rust-coloured sample fill, allowing for PNG colour profiles.
+          if (pixels[i] > 120 && pixels[i] < 210 &&
+              pixels[i] > 1.6 * pixels[i + 1] && pixels[i] > 1.8 * pixels[i + 2]) count++;
+        }
+        return count;
+      }
+      // Use the reference marker from this same image. A resize can produce
+      // another image before a checkbox-driven render finishes.
+      const reference = JSON.parse(image.getAttribute("data-sample-points")).points[0];
+      const x = Math.round(reference.x * canvas.width);
+      const y = Math.round(reference.y * canvas.height);
+      return { total: samplePixels(0, 0, canvas.width, canvas.height),
+        interior: samplePixels(x - 8, y - 8, 17, 17) };
+    });
+    expect(areas.interior).toBeGreaterThan(10);
+    const ratio = areas.total / areas.interior;
     // Three complete corner markers plus the original interior marker should
     // have about four times the fill area, allowing for pixel alignment.
     expect(ratio).toBeGreaterThan(3.4);
